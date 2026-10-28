@@ -28,7 +28,9 @@ const ROOT = abspath(joinpath(@__DIR__, "..", ".."))
 # whole state dicts. That is why the chains are unthinned and every arm shares one set of
 # MCMC settings. Its key names differ from the older runcovid_heldout.jl format and it
 # stores warm-up sweeps too, so loadrun below maps the names and applies the window.
-const DIR  = joinpath(ROOT, "output/covid/infogain")
+# INFOGAINDIR selects the grid: "infogain" is the eps = 0.5 grid, "infogain_eps0" the
+# eps = 0 one. Both are kept so the robustness comparison stays reproducible.
+const DIR  = joinpath(ROOT, "output/covid", get(ENV, "INFOGAINDIR", "infogain"))
 
 const MASKS  = [101, 102, 103, 104, 105]
 const CHAINS = [1, 2, 3, 4]

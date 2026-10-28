@@ -1763,3 +1763,288 @@ layer, not of K or the init. Fit cost of K = 3: best chain -28447 vs -27852 at K
 i.e. 0.093 nats/cell of the 0.30 nats/cell that inferring D buys over Poisson.
 Note the two K = 3 runs find DIFFERENT third factors: plain has centres 249/195/147,
 annealed+NMF has 202/249/147 -- the middle factor is the unstable one in both.
+
+---
+
+## eps = 0.5 is NOT distorting the fixed-D ladder (`eps_fixedD_test.jl`, 27 Oct 2026)
+
+**The suspicion.** Against the draft, the inferred arm's information gain rose (0.367 ->
+0.557) while every fixed-D arm fell, and fell monotonically in D (D=3 -0.035, D=5 -0.050,
+D=7 -0.078, D=9 -0.117). The grid pins eps at 0.5 where the draft inferred it. Pinning
+shifts mu half a case up in every cell -- negligible for a diffuse predictive (hence D=1
+unaffected) but costly for a concentrated one on the 38% of cells with zero increment, and
+a pinned D cannot lower itself to compensate. That is exactly the monotone pattern, so the
+worry was that part of the inferred-vs-fixed gap is an artefact of a constant chosen for
+the inferred model's convenience.
+
+**The test.** Each arm fitted at eps = 0.5 and eps = 0, information gain formed WITHIN each
+eps against the D = 1 baseline at that same eps. 200 counties, M = 295, 380 held-out cells,
+3000 sweeps (1500 burn-in), 2 chains. Job 2257375, TIMEOUT at 5 h after 9 of 12 arms.
+
+| arm | rate, eps=0.5 | gain | rate, eps=0 | gain | change | predicted |
+|---|---|---|---|---|---|---|
+| D = 1 | -4.7549 | -- | -4.7655 | -- | -- | -- |
+| D = 3 | -4.5162 | 0.2387 | -4.5367 | 0.2288 | **-0.0099** | +0.035 |
+| D = 5 | -4.4476 | 0.3073 | -4.4520 | 0.3135 | **+0.0062** | +0.050 |
+| D = 7 | -4.3903 | 0.3646 | (not reached) | | | +0.078 |
+| D = 9 | -4.4637 | 0.2912 | (not reached) | | | +0.117 |
+| inferred | -4.2084 | 0.5465 | (not reached) | | | |
+
+**REJECTED.** The two completed comparisons straddle zero with no sign and no trend, an
+order of magnitude below prediction. A handicap that is supposed to GROW with D should
+already be visible at D = 5; it is absent at both points. The truncation therefore costs
+nothing. This independently reproduces the earlier `removing eps entirely -> no gain` row
+of the intervention table, now on held-out density rather than factor Rhat.
+
+**So the decline against the draft is not eps.** It must come from the sampler (thinning ->
+hybrid), Q (25 -> 1), or C (3,004 -> 3,104). Four things changed at once; attributing it to
+eps was a guess, not a diagnosis. Not worth chasing further -- the ladder is a secondary
+row and the inferred arm, which carries the claim, IMPROVED.
+
+**eps can be dropped safely but pointlessly.** At eps = 0, min mu falls to 3e-10 / 2e-8 /
+9e-7 with ZERO non-finite held-out densities, because the held-out window is the last 10
+days where cumulative Y_{i,t-1} is in the thousands and the floor is irrelevant. The
+positivity worry was unfounded -- and so is the benefit: both arms are slightly WORSE
+without eps (-0.011 at D=1, -0.021 at D=3). **DECISION: keep eps = 0.5, and state in 7.2
+that it is fixed rather than inferred.**
+
+**Two incidental confirmations.**
+- The 200-county subset is a tight proxy for the full grid: inferred arm 0.5465 here vs
+  0.5565 on the full grid. Usable for future ablations at ~30 min/arm.
+- The ladder peaks at D = 7 and FALLS at D = 9 (0.3646 -> 0.2912), matching the grid's
+  0.2636 -> 0.1965. That non-monotonicity is a real property of D, not an eps artefact --
+  it appears identically under both. Over-concentrating hurts.
+
+### eps REMOVED: the eps = 0 regrid (array 2258405, launched 27 Oct 2026)
+
+Author decision, overriding the measured 0.004-0.021 nat cost: eps is dropped for a cleaner
+model statement, and the whole grid is recomputed so every reported number comes from one
+configuration. `mu_{i,t} = Y_{i,t-1} + sum_k theta_{i,k} phi_{k,t}`, no floor.
+
+| setting | eps = 0.5 grid (2252118) | eps = 0 grid (2258405) |
+|---|---|---|
+| eps | 0.5 | **0** |
+| sweeps / burn-in | 10000 / 5000 | **6000 / 3000** |
+| per cell | ~15.5 h (12 h + ~4 h resume) | **~9.9 h, ONE allocation** |
+| wall clock | 2.9 days | **~2 days** |
+| durable output | `output/covid/infogain/` (21 G, kept) | `output/covid/infogain_eps0/` (~15 G) |
+
+Unchanged: K = 5, Q = 1, Dmax = 9, 6 arms x 5 masks x 4 chains = 120, hybrid sampler,
+THETAFULL, FULLSURF, 16 cpus, 16 GB, throttle 23.
+
+**6000 sweeps is what removes the resume cycle.** At 5.93 s/sweep, 6000 is 9.9 h and fits
+inside the partition's 12 h cap; 10000 was 15.5 h and needed a second allocation per cell,
+which is where most of the previous grid's calendar time and nearly all of its failure modes
+came from. CAVEAT: eps and the run length changed together, so a shift in the table cannot
+be attributed to eps alone. If the headline gain moves materially, the clean attribution is
+a 6000-sweep eps = 0.5 run on the same masks.
+
+**eps is env-configurable now** (`EPS`, default 0.5) rather than a hardcoded constant, so the
+eps = 0.5 grid stays reproducible from the same code. `INFOGAINDIR` selects which grid
+`summarize_covid.jl` compiles. The two submit scripts are separate files.
+
+**POSITIVITY GUARD -- the reason this is safe to run.** At eps = 0 nothing holds mu off zero
+in a cell whose offset is 0 (a county before its first case) and whose factors have
+underflowed; phi's gamma-Markov chain has a near-absorbing state at 0. The 200-county subset
+test never exercised this. `run_diag_chain.jl` now scans the FULL 3104 x 295 rate matrix at
+init, every 100 sweeps and at the end, counting cells with mu <= 0 AND a positive observed
+increment -- the combination that makes the TRAINING likelihood -Inf -- and aborts on the
+first one. It also counts non-finite held-out evaluations.
+
+**LAUNCH TRAP (cost one array, 2258405, all 120 tasks dead in 1 s).** The submit script does
+`cd "${SLURM_SUBMIT_DIR:-...}"`, then `source ./configs.sh` and `REPO=../../..`, so it MUST be
+submitted FROM `revision2_experiments/covid/cluster/`:
+
+```
+cd revision2_experiments/covid/cluster && sbatch submit_infogain_eps0.sbatch
+```
+
+Submitted from the repo root it cds to the repo root, `./configs.sh` is not found, `set -u`
+then kills it on the unbound `CPUS`, and every task exits 1 immediately. The script's own
+header says "Submit from this directory"; it is worth obeying. Note the failure writes the
+message to the `.err` file and leaves `.out` EMPTY, so a monitor that greps only `.out` -- or
+greps `.err` for "ERROR"/"Aborting", neither of which appears -- reports a clean sheet over
+120 dead tasks. Grep for a non-empty `.err` instead. Relaunched as **2258552**.
+
+Smoke test (job 2258353, full matrix, 120 sweeps, eps = 0):
+
+```
+[positivity init]       min mu 2.175e-20   mu<=0 cells 0   FATAL 0
+[positivity sweep 100]  min mu 2.266e-06   mu<=0 cells 0   FATAL 0
+[positivity final]      min mu 6.988e-05   mu<=0 cells 0   FATAL 0
+non-finite held-out evaluations: 0
+```
+
+**min mu 2.175e-20 at init is how close this runs to the edge** -- that cell would have been
+0.5 with the floor, and is non-fatal only because its observed increment is also zero. The
+guard is load-bearing. (The smoke test omitted QDIM so it ran at Q = 25, not 1; Q enters only
+the order prior rho, not the rate, so the positivity result holds, and 5.93 s/sweep is a
+conservative upper bound since Q = 1 is cheaper.)
+
+**Nondeterministic segfault, ~2-5 per 120, PRE-EXISTING.** Task 2258552_13 (D inferred,
+mask 104, chain 1) died with signal 11 after 1300 healthy sweeps, 2 h 12 m in. Not eps and
+not memory: MaxRSS 1.49 GB against 16 GB requested, and the positivity guard logged min mu
+RISING (1e-6 -> 1e-4) right up to the crash. The eps = 0.5 arrays did the same thing --
+2237416 had 2 FAILED, both segfaults, and 2228252 had 5 -- so the rate is ~2-5 per 120 and
+predates the eps = 0 changes. Julia reports it as "expression starting at run_diag_chain.jl:306",
+which is just `for s in (s0+1):nsweeps`, i.e. somewhere in the sampler; 16 threads with
+--gcthreads=1 makes a race the obvious suspect but it has never been chased down.
+
+Handling: let the array finish, then resubmit the failed indices (completion is judged on the
+durable file, so a targeted resubmit is clean). CKPT_EVERY=2000 means up to 2000 sweeps are
+lost per crash -- task 13 had no checkpoint at all -- so the resubmit should use a tighter
+interval.
+
+**Observed rate at Q = 1: 4.02-4.24 s/sweep**, vs 5.93 at Q = 25. A cell is 6.7-7.1 h, well
+inside the 12 h cap; the whole grid projects to ~36 h at 23 concurrent, about 1.5 days.
+MaxRSS 1.49 GB says `--mem=16000` is heavily over-provisioned; 8 GB would schedule better.
+
+### The save path destroyed finished cells (28 Oct 2026) -- FIXED mid-array
+
+**Four of the first eight cells to reach the final save died writing it**, after completing
+all 6000 sweeps and computing their information rate:
+
+```
+diag_chain4.jld   errno = 14 'Bad address'   write size 29301760   offset 455931808
+```
+
+errno 14 is EFAULT, NOT disk-full (ENOSPC = 28), and 29,301,760 bytes is exactly one FULLSURF
+surface (3104 x 295 x 8 segments x Float32). The file had reached 485 MB. The same 29.3 MB
+write succeeds in other cells, so it is an intermittent fault on the Lustre mount, not a size
+limit. Tasks 4, 5, 17, 18 (all D inferred) lost ~8 h each.
+
+**The real defect was the ORDER, not the fault.** The durable companion -- the only output the
+paper uses -- was produced by LOADING THE SCRATCH FILE BACK and deleting `th`. So a failed
+write to the disposable 485 MB scratch copy destroyed the 122 MB deliverable as collateral
+damage, even though scratch purges anyway.
+
+Fixed in `run_diag_chain.jl`: the payload is built once as `durable_args`, the companion is
+written FIRST and independently, and the full scratch file (identical plus the theta trace)
+is written after inside a guard -- its failure is now a warning, not a task failure. Both go
+through `save_with_retry` (3 attempts, tmp+rename, 20 s apart). The companion is ~122 MB,
+well below the ~456 MB offset where the fault appears, so it should clear it entirely.
+
+Synced mid-array: the 88 pending tasks pick up the fix when they start; the 23 already
+running had the old code loaded and stay exposed.
+
+**The information rate survives even a total save failure** -- it is printed to the .out log
+before any file is written, so a lost cell's headline number is recoverable by grep even
+though its diagnostics are not. Rates from the four lost cells (D inferred, single chain):
+mask101/ch4 -4.2643, mask102/ch1 -4.2231, mask105/ch1 -4.2929, mask105/ch2 -4.3847.
+
+**FIRST LIKE-FOR-LIKE CHECK (`cmp_eps.jl`, 28 Oct 2026, 02:15).** D0_mask104, chains 2/3/4
+pooled identically in both grids (per cell: logsumexp over draws within a chain, then over
+chains, then averaged over cells; each grid windowed by its own burn-in):
+
+| | draws past burn-in | pooled rate |
+|---|---|---|
+| eps = 0.5 (nsweeps 10000, burn-in 5000) | 500 | -4.3342 |
+| eps = 0   (nsweeps  6000, burn-in 3000) | 300 | **-4.3469** |
+| | | **-0.0127 nats** |
+
+Consistent with the subset test's 0.004-0.021 and it SUBSUMES the attribution worry: the
+-0.0127 is the cost of removing eps AND cutting the run length 40%, together. Chain 1 is
+excluded from both sides because the eps = 0 run segfaulted; mask 104 is a hard mask (its
+eps = 0.5 three-chain pool is -4.3342 against the 5-mask 4-chain table value of -4.2549), so
+it is the DIFFERENCE that transfers, not the level.
+
+Also kills a false alarm: a single eps = 0 chain reported -4.4467, which looked like a
+0.19-nat loss against the table's -4.2549. Single chain vs 4-chain-pooled-over-5-masks is not
+a comparison -- it was wrong by 15x. Never read a per-chain `inforate` against a table value.
+
+## 28 Oct -- the 12 h wall is a node-scaling problem, not a model-cost problem
+
+Array 2258552 lost task 3 to TIMEOUT at 12:00:14 and task 8 finished at exactly 12:00:00.
+Both ran on n001. The obvious reading -- "the inferred arm is just expensive" -- is wrong.
+Total CPU work per cell is essentially node-independent; the parallel speedup is not.
+
+| node | speedup out of 16 threads | elapsed at ~52 h of CPU work |
+|------|---------------------------|------------------------------|
+| k002 | 6.8x                      | --                           |
+| k003 | 4.9-6.8x                  | 8.3-9.2 h                    |
+| m001 | 5.2-6.3x                  | 7.9-9.6 h                    |
+| n001 | 3.7-4.7x                  | 10.9-12.0 h                  |
+
+Per-cell CPU work ranges 37-54 h depending on the arm (D = 1 cheapest, inferred dearest) and
+is the same wherever the cell lands. So a cell that takes 9 h on k003 takes ~12 h on n001, and
+12:00:00 is the hard ceiling on `general` -- `--time` cannot be raised past it.
+
+Why n001 scales worse: 2 sockets x 16 cores x 2 threads = 32 physical cores behind 64 logical
+CPUs, and CPU_LOAD sat at ~80 on 64 CPUs (oversubscribed by other users) while k003 sat at 87
+on 96. Our 16 requested CPUs land partly on hyperthread siblings rather than distinct cores.
+
+Response, applied at 08:40:
+  * All 65 pending tasks of the live array got `ExcNodeList=n001` via a per-element
+    `scontrol update jobid=2258552_<n> ExcNodeList=n001`. Note the array forms that do NOT
+    work: `jobid=2258552` resolves to the running elements and is refused ("Job is no longer
+    pending execution"), and a bracket range `jobid=2258552_[55-120]` is refused whole if any
+    element in the range has already started. Loop over `squeue -t PD -o %i`.
+  * `#SBATCH --exclude=n001` added to submit_infogain_eps0.sbatch for future submissions.
+  * Pending reason stayed `JobArrayTaskLimit` (our own %23 throttle) rather than a resource
+    reason, so the exclusion did not starve the array.
+
+The 9 tasks already running on n001 were left alone. Of the ten n001 cells that reached an end
+state, nine completed and one timed out -- a ~10% loss, not a coin flip -- and because the
+driver resumes from its checkpoint, a timeout costs CKPT_EVERY sweeps rather than the whole
+cell. Requeueing them would have discarded 4-5 h of real progress and put them behind 65
+pending tasks.
+
+Open: CKPT_EVERY is 2000 for this campaign, so a timeout re-runs up to 2000 sweeps of 6000.
+1000 would halve that at the cost of twice as many ~880 MB checkpoint writes.
+
+## 28 Oct -- m001 has a broken write path, and the save-order fix would not have saved those cells
+
+Chasing the eight `1:0` deaths in array 2258552 turned up something worse than a save-order bug.
+All eight ran on m001, and on m001 EVERY large HDF5 write to /net/scratch failed:
+
+    Warning: checkpoint write failed at sweep 2000; continuing without it
+      HDF5.API.H5Error: Error writing dataset
+      [1] H5FD__sec2_write: Low-level I/O/Write failed
+
+three checkpoints each (sweeps 2000, 4000, 6000) plus the final save, 8 cells for 8, 32 writes
+for 32. Zero such failures on k002/k003, including cells writing in the same window, so this is
+the node and not a filesystem outage. It also explains why those eight left no checkpoint to
+resume from, while the n001 timeout (task 3) and two segfaults (33, 35) did.
+
+This matters beyond the resubmit: the restructured save path writes the durable companion first
+with three retries and `error()`s if all three fail, so an m001 cell under the NEW code dies
+just the same -- only with a clearer message. The save-order fix was necessary and is confirmed
+working (task 34 wrote both files cleanly), but it is not sufficient. The node had to go.
+
+`scontrol requeue` is NOT available for these: Slurm has already purged the failed elements from
+the active job record ("Invalid job id specified"), so they exist only in sacct. A requeue would
+otherwise have been preferable -- it inherits the parent's ArrayTaskThrottle and needs no cap
+juggling.
+
+Resubmitted instead as array 2265840 via submit_infogain_eps0_resubmit.sbatch, which is
+byte-identical to submit_infogain_eps0.sbatch apart from the job name, the log prefix and:
+
+    #SBATCH --array=3,4,5,6,7,13,17,18,19,20,33,35%5
+
+The array indices are the ORIGINAL task indices, so the arm/mask/chain mapping in the body needs
+no change -- worth preferring to a remapped 1-12 array, which would have had to duplicate that
+logic. Note that a requeued or resubmitted task runs Slurm's STORED copy of the batch script, so
+sbatch edits do not reach tasks already queued; the driver is read from the filesystem at
+runtime, so driver fixes do reach them.
+
+To stay under the 24-job cap with a slot free, the parent array was throttled down first:
+
+    scontrol update jobid=2258552 arraytaskthrottle=18     # accepted; 18 + 5 = 23
+
+Unlike ExcNodeList, ArrayTaskThrottle IS settable on the array meta-job while tasks are running.
+
+### Throttling two arrays against one job cap
+
+Lowering the parent's ArrayTaskThrottle to 18 does NOT reduce the 23 tasks already running --
+a throttle gates new starts only. So the resubmit's first task started on top of them and the
+total hit 24, at the cap with no slot free. Corrected by holding the resubmit array and
+requeueing its one running task (1:04 elapsed, nothing lost, and its inherited checkpoint from
+the parent's task 3 is untouched):
+
+    scontrol hold 2265840
+    scontrol requeue 2265840_3        # -> PENDING, Reason=JobHeldUser
+
+Back to 23 running. The array is released automatically once the parent drains to 18, which is
+the only point at which 18+5=23 actually holds. The general lesson: when two arrays share one
+job cap, the second must be submitted HELD and released when the first has actually decayed to
+its throttle, not when its throttle is merely set.

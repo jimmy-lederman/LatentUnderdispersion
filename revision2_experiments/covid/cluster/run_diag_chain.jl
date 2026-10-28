@@ -119,7 +119,19 @@ mean_inc = mean(inc)
 # is confounded with the overall factor level, and fixing it gave the best held-out density
 # of the three arms tested. Stated as a constant in the paper rather than reported as an
 # inference.
-const EPS_FIXED = 0.5
+#
+# EPS=0 REMOVES IT ENTIRELY (author decision, 27 Oct 2026). eps_fixedD_test.jl showed the
+# fixed-D ladder is not distorted by eps = 0.5 (changes of -0.010 at D=3 and +0.006 at D=5),
+# so the floor buys nothing it needs to buy; it is dropped for a cleaner model statement at
+# a measured cost of 0.004-0.021 nats. Env-configurable rather than edited in place so the
+# eps = 0.5 grid stays reproducible from the same code.
+#
+# At EPS = 0 nothing holds mu off zero in a cell whose offset is 0 (a county before its
+# first case) and whose factors have underflowed -- phi's gamma-Markov chain has a
+# near-absorbing state at 0. That was never exercised by the 200-county subset test, so the
+# guard below checks the FULL matrix and aborts early rather than after two days.
+const EPS_FIXED = parse(Float64, get(ENV, "EPS", "0.5"))
+println("eps fixed at ", EPS_FIXED, EPS_FIXED == 0 ? "  (REMOVED)" : "")
 
 # DIRICHLET=1: theta on the county simplex, phi carries the scale, c from the scale rule
 # (relative step sd 2% at phibar = mean daily increment x N / K), E[phi_1] = phibar.
@@ -259,6 +271,37 @@ else
     S1th = zeros(Float32, N, K, NSEG); S2th = zeros(Float32, N, K, NSEG)
 end
 
+# POSITIVITY GUARD (matters only at EPS = 0). Scans the FULL N x M rate matrix, not the 380
+# held-out cells, because the exposure is in the TRAINING likelihood: a county before its
+# first case has offset 0, and if its factors underflow then mu = 0 exactly. That is harmless
+# where the observed increment is also 0 (P(0) = 1), and FATAL where it is positive, which is
+# the combination counted here. Aborting on the first fatal cell costs minutes; discovering
+# it from a corrupt table costs the whole grid.
+function positivity_report(st, Y_NM, Y0_N, N, M, epsval, label)
+    U = st["U_NK"]::Matrix{Float64}; V = st["V_KM"]::Matrix{Float64}
+    G = U * V
+    minmu = Inf; nzero = 0; nfatal = 0
+    @inbounds for i in 1:N, t in 1:M
+        off = t == 1 ? Float64(Y0_N[i]) : Float64(Y_NM[i, t-1])
+        mu  = off + epsval + G[i, t]
+        minmu = min(minmu, mu)
+        if mu <= 0
+            nzero += 1
+            (Float64(Y_NM[i, t]) - off) > 0 && (nfatal += 1)
+        end
+    end
+    @printf("  [positivity %s] min mu %.3e   mu<=0 cells %d   FATAL (mu<=0 and increment>0) %d\n",
+            label, minmu, nzero, nfatal)
+    flush(stdout)
+    return nfatal
+end
+
+nf0 = positivity_report(state, Y_NM, Y0_N, N, M, EPS_FIXED, "init")
+nf0 > 0 && error("eps = $EPS_FIXED leaves $nf0 cells with a zero rate and a positive " *
+                 "increment at initialisation: the training likelihood is -Inf there. " *
+                 "Aborting rather than running a corrupt chain.")
+nonfinite_ho = 0
+
 t0 = time()
 for s in (s0+1):nsweeps
     global state
@@ -267,6 +310,11 @@ for s in (s0+1):nsweeps
                             backward_sample(model, data, state, mask_NM)
     state["eps"] = EPS_FIXED
     pin > 0 && (state["D_NM"] = fill(pin, N, M))
+    if s % 100 == 0
+        nfs = positivity_report(state, Y_NM, Y0_N, N, M, EPS_FIXED, "sweep $s")
+        nfs > 0 && error("eps = $EPS_FIXED: $nfs cells acquired a zero rate with a positive " *
+                         "increment by sweep $s (factors underflowed). Aborting.")
+    end
     if s % THIN == 0
         U = state["U_NK"]::Matrix{Float64}; V = state["V_KM"]::Matrix{Float64}
         # one pass over the held-out cells serves both tables: the SUM every sweep (the
@@ -277,6 +325,9 @@ for s in (s0+1):nsweeps
         l = 0.0
         for (hi, ci) in enumerate(heldout)
             lh = evalulateLogLikelihood(model, state, data, info, ci[1], ci[2])
+            if !isfinite(lh)
+                global nonfinite_ho += 1
+            end
             l += lh
             keepcell && (hv[hi] = Float32(lh))
         end
@@ -351,7 +402,35 @@ heldout_logmeanexp_cells = isempty(hokeep) ? Float64[] :
 inforate = isempty(heldout_logmeanexp_cells) ? NaN : mean(heldout_logmeanexp_cells)
 println("held-out information rate: ", inforate)
 
-save(outfile, "sw", sw, "ll", ll, "mu", mu, "th", th, "ph", ph, "dm", dm, "dc", dc,
+# ---- writing the outputs ------------------------------------------------------------
+# ORDER MATTERS. The durable companion is written FIRST and independently, because it is
+# what the paper's tables and figures are built from, while the full scratch file (the only
+# difference being the theta trace) is disposable -- scratch purges anyway.
+#
+# It used to be derived by loading the scratch file back, which meant a failed scratch write
+# destroyed the deliverable as collateral damage. On 28 Oct 2026 that cost four cells ~8 h
+# each: HDF5 died with errno 14 ('Bad address', NOT disk-full) writing a 29.3 MB FULLSURF
+# surface at offset ~456 MB of a 485 MB file, after all 6000 sweeps had completed and the
+# information rate had already been computed. Four of the first eight cells to reach the save
+# failed this way. The companion is only ~122 MB, well under the offset where the fault
+# appears, so writing it first takes the deliverable out of the blast radius.
+function save_with_retry(path, args; tries=3, label="file")
+    for a in 1:tries
+        try
+            tmp = path * ".tmp.jld"      # .tmp.jld, never .jld.tmp: FileIO picks by EXTENSION
+            save(tmp, args...)
+            mv(tmp, path, force=true)
+            return true
+        catch e
+            @warn "$label save attempt $a/$tries failed ($path)" exception=(e, catch_backtrace())
+            try; rm(path * ".tmp.jld", force=true); catch; end
+            a < tries && sleep(20)
+        end
+    end
+    return false
+end
+
+durable_args = Any["sw", sw, "ll", ll, "mu", mu, "ph", ph, "dm", dm, "dc", dc,
      "hoc", hoc, "hosw", hosw, "hothin", HOTHIN,
      "fc", fc, "fc_counties", hocty, "fc_horizon", ENDLEN,
      "heldout_logmeanexp_cells", heldout_logmeanexp_cells, "inforate", inforate,
@@ -366,27 +445,31 @@ save(outfile, "sw", sw, "ll", ll, "mu", mu, "th", th, "ph", ph, "dm", dm, "dc", 
      "crt_tol", CRT_TOL[], "a_theta", ATHETA, "c", cphi, "KFAC", K, "QDIM", Q, "DFIX", DFIX, "ANNEAL", ANNEAL, "NMFINIT", NMFINIT,
      "nthreads", Threads.nthreads(), "julia", string(VERSION),
      "cpu", Sys.CPU_NAME, "gitcommit", gitcommit, "hostname", gethostname(),
-     "slurmjob", get(ENV, "SLURM_JOB_ID", ""), "seconds", time()-t0)
-# ---- durable companion -------------------------------------------------------------
-# DURABLEDIR, when set, gets a copy of this file WITHOUT `th`. With THETAFULL=1 the theta
-# trace is 931 MB of a ~1.1 GB file, so the split is: the full file lives wherever OUTDIR
-# points (scratch, which has hundreds of TB but PURGES), and the companion -- which is
-# everything the paper's tables and figures are actually built from -- lives in project
-# space, which is backed up and nearly full. Nothing the paper needs is lost to a purge;
-# what a purge takes is the freedom to recompute per-draw theta diagnostics later.
+     "slurmjob", get(ENV, "SLURM_JOB_ID", ""), "seconds", time()-t0]
+
 durabledir = get(ENV, "DURABLEDIR", "")
 if durabledir != ""
     mkpath(durabledir)
     dfile = joinpath(durabledir, "summary_chain$(chainSeed).jld")
-    src = load(outfile)
-    delete!(src, "th")
-    # JLD.save takes alternating name/value arguments, not splatted Pairs
-    sargs = Any[]
-    for (k, v) in src; push!(sargs, k); push!(sargs, v); end
-    save(dfile, sargs...)
-    @printf("durable companion (%.0f MB, no theta trace) -> %s\n",
-            filesize(dfile)/1e6, dfile); flush(stdout)
+    if save_with_retry(dfile, durable_args; label="durable companion")
+        @printf("durable companion (%.0f MB, no theta trace) -> %s\n",
+                filesize(dfile)/1e6, dfile); flush(stdout)
+    else
+        error("durable companion could not be written after 3 attempts: $dfile. " *
+              "The sampling finished (inforate = $inforate) but the deliverable is lost; " *
+              "this cell must be re-run.")
+    end
+end
+
+# The full file with the theta trace: nice to have, NOT worth failing the cell over.
+if !save_with_retry(outfile, vcat(Any["th", th], durable_args); label="full chain file")
+    @warn "full chain file could not be written; the durable companion is already safe" outfile
+else
+    @printf("full chain file (%.0f MB, with theta trace) -> %s\n",
+            filesize(outfile)/1e6, outfile); flush(stdout)
 end
 
 rm(ckptfile, force=true)
+positivity_report(state, Y_NM, Y0_N, N, M, EPS_FIXED, "final")
+@printf("non-finite held-out evaluations over the whole run: %d\n", nonfinite_ho)
 @printf("done: %d sweeps in %.1f min -> %s\n", nsweeps, (time()-t0)/60, outfile)
