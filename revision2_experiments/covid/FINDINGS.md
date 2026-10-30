@@ -1805,8 +1805,12 @@ row and the inferred arm, which carries the claim, IMPROVED.
 9e-7 with ZERO non-finite held-out densities, because the held-out window is the last 10
 days where cumulative Y_{i,t-1} is in the thousands and the floor is irrelevant. The
 positivity worry was unfounded -- and so is the benefit: both arms are slightly WORSE
-without eps (-0.011 at D=1, -0.021 at D=3). **DECISION: keep eps = 0.5, and state in 7.2
-that it is fixed rather than inferred.**
+without eps (-0.011 at D=1, -0.021 at D=3). ~~**DECISION: keep eps = 0.5, and state in 7.2
+that it is fixed rather than inferred.**~~ **SUPERSEDED 27 Oct 2026** by the author decision
+in the next section: eps is dropped entirely and the whole grid regenerated at eps = 0. The
+measured cost stands at ~0.01 nats; it was judged worth paying for a cleaner model statement.
+Confirmed on the full grid 30 Oct: the eps = 0 results are the ones Section 7.2 reports, and
+no eps = 0.5 comparison is carried in the paper.
 
 **Two incidental confirmations.**
 - The 200-county subset is a tight proxy for the full grid: inferred arm 0.5465 here vs
@@ -2048,3 +2052,78 @@ Back to 23 running. The array is released automatically once the parent drains t
 the only point at which 18+5=23 actually holds. The general lesson: when two arrays share one
 job cap, the second must be submitted HELD and released when the first has actually decayed to
 its throttle, not when its throttle is merely set.
+
+## Pooling chains flatters the arms that mix worst (30 Oct 2026)
+
+The grid finished at 120/120 and the first clean compile gave a headline gain of +0.5346 nats
+for the D-inferred arm. That figure is partly an artifact of how the four chains are combined.
+
+`inforate_pooled` takes a logsumexp over chains per held-out cell. That is the correct
+posterior-predictive estimator WHEN the chains are draws from a single posterior. At mu Rhat 1.23
+they are not, and a logsumexp is dominated by whichever chain assigns the observed count the
+highest density -- so pooling becomes "best chain, cell by cell". Averaging logs can never exceed
+the log of an average, so the per-chain score is a FLOOR and the pooled score a CEILING, and the
+gap between them measures how much the chains disagree. For a converged sampler it vanishes.
+
+The problem is that the gap is not symmetric across arms, because the arms do not mix equally:
+
+| arm | pooling gap | chain spread | gain pooled | gain per-chain |
+|---|---|---|---|---|
+| Poisson D=1    | 0.0137 | 0.0180 | --      | --      |
+| D inferred     | 0.0717 | 0.1516 | +0.5346 | +0.4766 |
+| D = 3          | 0.0481 | 0.0596 | +0.2196 | +0.1852 |
+| D = 5          | 0.0833 | 0.1062 | +0.2692 | +0.1996 |
+| D = 7          | 0.1290 | 0.1396 | +0.2544 | +0.1391 |
+| D = 9          | 0.1429 | 0.1707 | +0.2109 | +0.0816 |
+
+The baseline mixes well, so pooling buys it 0.014; the D-inferred arm's chains disagree, so
+pooling buys it 0.072. About 0.058 nats of the 0.535 gain is therefore attributable to the
+order-statistic sampler mixing WORSE, which is not a property anyone wants to be rewarded for.
+
+### What this does and does not change
+
+**The headline survives intact.** Per chain, D-inferred still gains +0.4766, still beats every
+fixed-D arm, and its margin over the best fixed arm WIDENS (2.4x against 2.0x pooled). All 20
+split x chain individual fits are positive, worst case +0.330.
+
+**Two fixed-D arms do not survive.** With error bars that include the chain term, D = 7 sits at
+2.3 SE and D = 9 at 1.1 SE from zero, and both have individual split x chain fits that go
+negative (-0.136 and -0.321). Section 7.2 must NOT claim that the order-statistic model improves
+on D = 1 at every fixed order. D = 3 (8 SE) and D = 5 (5 SE) are solid.
+
+This sharpens the paper's argument rather than weakening it: inferring D beats the baseline
+decisively and beats every fixed order, while fixing D too high is no better than not using the
+model -- a more pointed case for inference than "all our variants win".
+
+### The error bar
+
+The original "+/- 0.0050" was one SE of the mean gain across the 5 splits, computed AFTER chains
+were pooled. It therefore measured only whether the choice of held-out cells matters, and was
+blind to the larger effect. For the headline arm the chain spread is SD 0.070 against a split
+spread of SD 0.022 -- three times larger.
+
+| arm | per-chain gain | +/- splits only | +/- splits + chains | worst split-chain fit |
+|---|---|---|---|---|
+| D inferred | +0.477 | 0.010 | **0.018** | +0.330 |
+| D = 3      | +0.185 | 0.022 | 0.023 | +0.083 |
+| D = 5      | +0.200 | 0.037 | 0.039 | +0.011 |
+| D = 7      | +0.139 | 0.057 | 0.060 | **-0.136** |
+| D = 9      | +0.082 | 0.071 | 0.073 | **-0.321** |
+
+Combining the two terms in quadrature treats the chains as independent, which is the GENEROUS
+reading: they are replicate attempts at one posterior, so a bias all four share does not average
+away with more chains. The unimpeachable alternative is to quote the gain as a range across the
+two conventions (0.48 to 0.53) and say the width is the cost of non-convergence.
+
+summarize_covid.jl now reports the per-chain rate and the combined error bar, in the same
+two-column layout as before -- one rate, one gain, one bar. `inforate_pooled` is retained but
+no longer called, so the pooled figures above can be regenerated. Reproduce the decomposition
+with /net/scratch/jlederman/pooling_gap.jl and /net/scratch/jlederman/errorbar.jl.
+
+### Measurement trap
+
+Each arm chain is compared against the BASELINE'S SPLIT MEAN, not against the baseline's chain of
+the same index. A chain index is not comparable across arms -- chain 2 of the D = 9 run has
+nothing to do with chain 2 of the Poisson run -- so pairing by index manufactures noise. The
+baseline can carry that role only because its own four chains agree to 0.018 nats; if the
+baseline ever mixes as badly as the arms, this pairing has to be revisited.

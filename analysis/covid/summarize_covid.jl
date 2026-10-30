@@ -79,12 +79,36 @@ end
 
 # Pooled held-out information rate for one split: the four chains form a single posterior,
 # so this is a logsumexp over chains per cell, not an average of per-chain rates.
+#
+# That is the correct posterior-predictive estimator WHEN the chains are draws from one
+# posterior. At mu Rhat 1.23 they are not, and a logsumexp is dominated by whichever chain
+# assigns the observed count the highest density -- so pooling quietly becomes "best chain,
+# cell by cell". It helps the arms unequally: the D = 1 baseline's chains agree to 0.018 nats
+# and gain 0.014 from pooling, while the D-inferred arm's chains disagree by 0.152 and gain
+# 0.072. Roughly 0.058 nats of the pooled gain is therefore an artifact of the order-statistic
+# sampler mixing WORSE, not of the model predicting better. Both conventions are reported.
+# loadrun reads the whole ~200 MB companion, and the table below wants the held-out vector
+# three times per chain (pooled rate, per-chain rate, per-chain gain). Cache it: 120 cells x 4
+# chains x 6410 cells x 8 B is ~25 MB held, against ~480 redundant 200 MB reads avoided.
+const HOCACHE = Dict{NTuple{4,Any},Vector{Float64}}()
+hocells(D, t, m, c) = get!(() -> loadrun(D, t, m, c)["heldout_logmeanexp_cells"],
+                           HOCACHE, (D, t, m, c))
+
+# RETAINED BUT NOT CALLED: the table reports per-chain rates (see below). This is kept so the
+# pooled figures quoted in FINDINGS.md can be regenerated, and so the convention is documented
+# where the estimator lives. Do not delete as dead code.
 function inforate_pooled(D, t, mask)
-    percell = [loadrun(D, t, mask, c)["heldout_logmeanexp_cells"] for c in CHAINS]
+    percell = [hocells(D, t, mask, c) for c in CHAINS]
     H = length(percell[1])
     return mean(logsumexp([percell[ci][h] for ci in eachindex(CHAINS)]) - log(length(CHAINS))
                 for h in 1:H)
 end
+
+# Per-chain rates for one split: each chain scored on its own draws, nothing shared. Averaging
+# logs can never exceed the log of the average, so this is a FLOOR where the pooled figure is a
+# CEILING, and the gap between them measures how much the chains disagree (it vanishes for a
+# converged sampler). The truth lies between.
+inforate_perchain(D, t, mask) = [mean(hocells(D, t, mask, c)) for c in CHAINS]
 
 # (draws, chains) matrix of a per-draw scalar
 function draws_matrix(D, t, mask, key)
@@ -217,17 +241,40 @@ function main()
         println("="^92)
         @printf("%-30s %14s %22s\n", "model", "info rate", "gain vs Poisson")
         println("-"^92)
-        base = Dict(m => inforate_pooled(BASELINE[1], BASELINE[2], m) for m in base_masks)
-        @printf("%-30s %14.4f %22s\n", BASELINE[3], mean(values(base)), "--")
+
+        # Rates are PER-CHAIN: each chain scored on its own draws, then averaged. The
+        # alternative -- a logsumexp pooling the four chains per held-out cell -- is correct only
+        # if the chains sample one posterior, and at mu Rhat 1.23 they do not: it is dominated by
+        # whichever chain predicts the cell best, which flatters the arms that mix WORST. Pooling
+        # buys the well-mixed D = 1 baseline 0.014 nats and the D-inferred arm 0.072, so roughly
+        # 0.058 nats of the pooled gain is a mixing artifact rather than a modelling result.
+        # Per-chain scoring gives no chain credit for another's success. See FINDINGS.md for the
+        # pooled figures and the full decomposition.
+        base_pcm = Dict(m => mean(inforate_perchain(BASELINE[1], BASELINE[2], m))
+                        for m in base_masks)
+        @printf("%-30s %14.4f %22s\n", BASELINE[3], mean(values(base_pcm)), "--")
+
         for (D, t, lab) in CONFIGS
             ms = intersect(avail[(D,t)], base_masks)
             isempty(ms) && continue
-            gains = [inforate_pooled(D, t, m) - base[m] for m in ms]
-            se = length(ms) > 1 ? std(gains)/sqrt(length(ms)) : NaN
-            @printf("%-30s %14.4f %14.4f +/- %.4f\n",
-                    lab, mean(inforate_pooled(D, t, m) for m in ms), mean(gains), 1.96*se)
+            # Each arm chain is compared against the BASELINE'S SPLIT MEAN, not the baseline's
+            # chain of the same index: a chain index is not comparable across arms. The baseline
+            # can carry that because its own four chains agree to 0.018 nats.
+            pc    = Dict(m => inforate_perchain(D, t, m) for m in ms)
+            fits  = Dict(m => pc[m] .- base_pcm[m] for m in ms)
+            allf  = reduce(vcat, [fits[m] for m in ms])
+            # Two sources of spread: between splits, and between chains within a split. The
+            # second is the larger for the headline arm and the old table saw only the first.
+            se_split = length(ms) > 1 ? std([mean(fits[m]) for m in ms])/sqrt(length(ms)) : NaN
+            se_chain = length(ms) > 1 ? mean(std(fits[m]) for m in ms)/sqrt(length(allf)) : NaN
+            @printf("%-30s %14.4f %14.4f +/- %.4f  (n=%d)\n",
+                    lab, mean(mean(pc[m]) for m in ms), mean(allf),
+                    sqrt(se_split^2 + se_chain^2), length(ms))
         end
-        println("SE is over the ", length(base_masks), " train/test splits.")
+        println("+/- is ONE standard error of the mean gain -- not a 95% interval -- combining the")
+        println("spread across the n splits with the spread across the 4 chains within a split.")
+        println("n is per row because an arm can be missing a split the baseline has; the gain is")
+        println("always paired within a split before averaging.")
     end
 
     println()
@@ -244,12 +291,15 @@ function main()
     # low-count counties sitting at 2.5 reads as "nothing converged" when the median cell is
     # at 1.16. This is the same convention Section 6.3 and FINDINGS.md use.
     ctr(s, w) = (pad = w - length(s); lpad(s, length(s) + pad ÷ 2) * " "^(pad - pad ÷ 2))
-    @printf("%-28s |%s|%s|%s|%s\n", "",
-            ctr("mu_it", 27), ctr("D_it", 27), ctr("theta_ik/s_k", 27), ctr("s_k*phi_kt", 27))
-    @printf("%-28s |%s|%s|%s|%s\n", "model",
-            ctr("Rhat med   p90   ESS/ch", 27), ctr("Rhat med   p90   ESS/ch", 27),
+    # theta and phi are NOT tabulated. At K = 5 the factors are not identified -- the
+    # smallest carries ~6% of the mass and its cross-chain cosine is 0.09 -- so a phi Rhat of
+    # 2.3 measures that non-identifiability, not the sampler. Reporting it as a convergence
+    # statistic invites exactly the wrong reading, so the factors are discussed qualitatively
+    # in the text instead. aligned_phi_theta is kept for that discussion and for the figures.
+    @printf("%-28s |%s|%s\n", "", ctr("mu_it", 27), ctr("D_it", 27))
+    @printf("%-28s |%s|%s\n", "model",
             ctr("Rhat med   p90   ESS/ch", 27), ctr("Rhat med   p90   ESS/ch", 27))
-    println("-"^(28 + 4*28 + 1))
+    println("-"^(28 + 2*28 + 1))
     for (D, t, lab) in allcfg
         ms = avail[(D,t)]
         isempty(ms) && continue
@@ -259,8 +309,6 @@ function main()
         # it in this block.
         mu5 = Float64[]; mu9 = Float64[]; mue = Float64[]
         d5  = Float64[]; d9  = Float64[]; de  = Float64[]; dvary = Int[]; dtot = Int[]
-        th5 = Float64[]; th9 = Float64[]
-        ph5 = Float64[]; ph9 = Float64[]; phe = Float64[]
         for m in ms
             (a, b, e, _) = quant3(mu_array(D, t, m));  push!(mu5, a); push!(mu9, b); push!(mue, e)
 
@@ -268,10 +316,6 @@ function main()
             (a, b, e, nvary) = quant3(DA)
             push!(d5, a); push!(d9, b); push!(de, e)
             push!(dvary, nvary); push!(dtot, size(DA, 3))
-
-            (PH, thR) = aligned_phi_theta(D, t, m)
-            isempty(thR) || (push!(th5, median(thR)); push!(th9, quantile(thR, 0.9)))
-            (a, b, e, _) = quant3(PH); push!(ph5, a); push!(ph9, b); push!(phe, e)
         end
         md(v) = (w = filter(isfinite, v); isempty(w) ? NaN : median(w))
         # D is PINNED in the fixed-order arms: it is a constant, not an estimand, so there is
@@ -279,10 +323,7 @@ function main()
         trip(a, b, e) = @sprintf("   %6.2f %6.2f %8.0f  ", a, b, e)
         dash3 = "       ---    ---      ---  "
         dcell = D > 0 ? dash3 : trip(md(d5), md(d9), md(de))
-        thcell = @sprintf("   %6.2f %6.2f %8s  ", md(th5), md(th9), "---")
-        @printf("%-28s |%s|%s|%s|%s\n", lab,
-                trip(md(mu5), md(mu9), md(mue)), dcell, thcell,
-                trip(md(ph5), md(ph9), md(phe)))
+        @printf("%-28s |%s|%s\n", lab, trip(md(mu5), md(mu9), md(mue)), dcell)
         D == 0 && !isempty(dvary) &&
             @printf("%-28s   (D varies in %d of %d tracked cells; the rest sit at the Dmax ceiling)\n",
                     "", round(Int, median(dvary)), round(Int, median(dtot)))
@@ -290,13 +331,12 @@ function main()
 
     println()
     println("Every figure is the median across the available train/test splits. med / p90 are")
-    println("quantiles of Rhat over PARAMETERS: 300 tracked cells for mu and D, ALL N x K")
-    println("loadings for theta (from the per-segment sufficient statistics, hence no ESS), and")
-    println("K x M entries for phi. ESS is bulk ESS per chain. theta and phi")
-    println("are aligned across chains by one permutation per chain chosen on the phi")
-    println("trajectories -- without that, cross-chain statistics on them are meaningless.")
+    println("quantiles of Rhat over the 300 tracked cells. ESS is bulk ESS per chain.")
     println("D is pinned in the fixed-order arms, hence the dashes. No timing is reported; see")
     println("the environment block.")
+    println("theta and phi are deliberately not tabulated: at K = 5 the factors are not")
+    println("identified, so their Rhat measures label-switching and a dead minor factor rather")
+    println("than sampler convergence. They are discussed qualitatively in the text.")
 
     # Environment: kept as provenance even though no timing is reported, because it records
     # which code revision produced each cell.

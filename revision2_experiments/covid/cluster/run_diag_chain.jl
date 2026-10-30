@@ -167,6 +167,19 @@ function nmf_kl(V, K, rng, iters=300)
     end
     W, H
 end
+# IIDPHI=1: replace the gamma-Markov chain on phi with iid phi_{k,t} ~ Gamma(start_V1,
+# start_V2) -- the "regular MF" prior. This is the arm that justifies the temporal prior,
+# replacing the old model I / II ablation (which also moved eps and so tested two things at
+# once). logprior_phi_row/_vec branch on it, so the scale and shear moves stay valid and the
+# two arms differ ONLY in the prior -- which matters, because the held-out comparison rewards
+# whichever arm mixes better. Note the metric cannot see the prior's main benefit: the mask
+# holds out the last 10 days for 20% of counties while the other 80% stay observed, so phi is
+# identified at every t from cross-sectional information and no temporal extrapolation is
+# required. Expect a small gain, and read it as "the prior costs nothing" rather than as the
+# justification itself -- that rests on forecasting.
+IIDPHI = get(ENV, "IIDPHI", "0") == "1"
+IIDPHI && println("phi prior: IID Gamma(", 1.0, ", ", 1.0, ") -- no gamma-Markov chain")
+
 model = covid4(N, M, K, Q, Dmax, ATHETA, 1.0, cphi, 0.1, 0.5, 1.0,
                DIRICHLET ? 1.0 : 0.01, DIRICHLET ? 1 / phibar : 1.0, 1.0, 1.0, 1.0, 0.0, 0.0,
                false,   # hier_b
@@ -175,7 +188,7 @@ model = covid4(N, M, K, Q, Dmax, ATHETA, 1.0, cphi, 0.1, 0.5, 1.0,
                true,    # use_offset
                false,   # shear_move
                get(ENV, "COLLAPSED", "0") in ("1", "2") || DIRICHLET,   # theta by the collapsed slice step
-               false,   # iid_phi (test flag only)
+               IIDPHI,  # iid_phi: iid phi instead of the gamma-Markov chain
                get(ENV, "COLLAPSED", "0") == "1" || DIRICHLET,   # 1 = HYBRID: phi keeps the CRT/forward pass; 2 = full collapse
                DIRICHLET)
 println("a_theta = ", ATHETA)
@@ -442,7 +455,7 @@ durable_args = Any["sw", sw, "ll", ll, "mu", mu, "ph", ph, "dm", dm, "dc", dc,
      "N", N, "M", M, "K", K, "Q", Q, "Dmax", Dmax, "eps_fixed", EPS_FIXED,
      "sampler", DIRICHLET ? "dirichlet-hybrid" : get(ENV, "COLLAPSED", "0") == "1" ? "hybrid" :
                 get(ENV, "COLLAPSED", "0") == "2" ? "collapsed" : "thinning",
-     "crt_tol", CRT_TOL[], "a_theta", ATHETA, "c", cphi, "KFAC", K, "QDIM", Q, "DFIX", DFIX, "ANNEAL", ANNEAL, "NMFINIT", NMFINIT,
+     "crt_tol", CRT_TOL[], "a_theta", ATHETA, "c", cphi, "KFAC", K, "QDIM", Q, "DFIX", DFIX, "ANNEAL", ANNEAL, "NMFINIT", NMFINIT, "iid_phi", IIDPHI,
      "nthreads", Threads.nthreads(), "julia", string(VERSION),
      "cpu", Sys.CPU_NAME, "gitcommit", gitcommit, "hostname", gethostname(),
      "slurmjob", get(ENV, "SLURM_JOB_ID", ""), "seconds", time()-t0]

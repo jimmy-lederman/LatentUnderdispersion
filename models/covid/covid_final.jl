@@ -120,9 +120,11 @@ struct covid4 <: MatrixMF
     # ~ mu/g sweeps (10^2 - 10^4 on the COVID matrix). See collapsed_update! below.
     collapsed::Bool
     # Replace the gamma-Markov chain on phi with iid phi_{k,t} ~ Gamma(start_V1, start_V2):
-    # a "regular MF" prior, to test whether the temporal prior is what blocks mixing. Test
-    # flag only; the scale / shear moves and logprior_phi_* assume the chain prior, so run
-    # with scale_move = false.
+    # a "regular MF" prior. Originally a test flag for whether the temporal prior blocks
+    # mixing; as of 30 Oct 2026 it is also a REPORTED arm (the Markov-prior justification that
+    # replaced the old model I / II ablation), so logprior_phi_row and logprior_phi_vec now
+    # branch on it and the scale / shear moves are valid under either prior. The earlier
+    # "run with scale_move = false" caveat no longer applies.
     iid_phi::Bool
     # With collapsed = true: keep the multinomial thinning, the conjugate eps draw and the
     # CRT backward / Gamma forward pass for phi (the PGDS time-factor augmentation of the
@@ -291,6 +293,23 @@ logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n -
 #   phi_{k,t} ~ Gamma(c*phi_{k,t-1} + d, rate c)
 # Evaluated at phi/kappa without materialising the scaled row.
 function logprior_phi_row(model::covid4, V_KM, k, kappa)
+    # Under iid_phi there is no chain: phi_{k,t} ~ Gamma(start_V1, rate start_V2) independently,
+    # so the row's log prior is M identical Gamma terms. WITHOUT THIS BRANCH the scale move
+    # scores an iid-phi proposal under the gamma-Markov prior -- a wrong Metropolis ratio and a
+    # wrong posterior, with nothing in the output to show for it. The model doc says "run with
+    # scale_move = false" for exactly this reason; branching here lets the two priors be
+    # compared with the SAME sampler moves, which matters because the held-out comparison
+    # rewards whichever arm mixes better (see revision2_experiments/covid/FINDINGS.md).
+    if model.iid_phi
+        lp = model.M * (model.start_V1*log(model.start_V2) -
+                        SpecialFunctions.loggamma(model.start_V1))
+        @inbounds for t in 1:model.M
+            ft = V_KM[k,t] / kappa
+            ft > 0 || return -Inf
+            lp += (model.start_V1 - 1)*log(ft) - model.start_V2*ft
+        end
+        return lp
+    end
     @inbounds begin
         f1 = V_KM[k,1] / kappa
         lp = (model.start_V1 - 1)*log(f1) - model.start_V2*f1 -
@@ -524,6 +543,17 @@ end
 # Returns -Inf if any entry is non-positive, so an infeasible proposal is rejected by the
 # acceptance test rather than by a separate check.
 function logprior_phi_vec(model::covid4, v::AbstractVector)
+    # See logprior_phi_row: the iid prior has no chain term.
+    if model.iid_phi
+        lp = model.M * (model.start_V1*log(model.start_V2) -
+                        SpecialFunctions.loggamma(model.start_V1))
+        @inbounds for t in 1:model.M
+            ft = v[t]
+            ft > 0 || return -Inf
+            lp += (model.start_V1 - 1)*log(ft) - model.start_V2*ft
+        end
+        return lp
+    end
     @inbounds begin
         f1 = v[1]
         f1 > 0 || return -Inf
@@ -1269,6 +1299,13 @@ end
 
 
 function forecast(model::covid4, state, data, info, Ti)
+    # Propagates the gamma-Markov chain past the end of the data. Under iid_phi there is no
+    # chain to propagate, so this would silently invent one; the iid model genuinely cannot
+    # extrapolate beyond t = M and must say so rather than produce plausible-looking numbers.
+    # (run_diag_chain.jl does not call this -- its forecast trajectories come from predict_x,
+    # which stays inside 1..M -- but nothing stops a future caller.)
+    @assert !model.iid_phi "forecast() propagates the gamma-Markov chain; under iid_phi the \
+                            model has no temporal prior to extrapolate with"
     lastgamma = state["V_KM"][:,end]
     forecastGamma_KTi = zeros(model.K, Ti)
     for i in 1:Ti
