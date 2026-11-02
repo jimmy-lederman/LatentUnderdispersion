@@ -285,12 +285,12 @@ def diagnostics_table(diag, base):
     # \cmidrule read as though it were not a mu_ij quantity at all. s/1k iter stays
     # outside, being a cost rather than a property of mu_ij.
     out = [r"\begin{tabular}{lrrrrr}", r"\toprule",
-           r" & \multicolumn{4}{c}{fitted mean $\mu_{ij}$} & \\",
-           r"\cmidrule(lr){2-5}",
+           r" & & \multicolumn{4}{c}{fitted mean $\mu_{ij}$} \\",
+           r"\cmidrule(lr){3-6}",
            # \widehat{R} is centred over its r-column: the numbers below it are
            # all 1.0xx and right-aligning the header leaves it visibly off-centre.
-           r"model & ESS$_{\mathrm{bulk}}$ & ESS$_{\mathrm{tail}}$ & "
-           r"\multicolumn{1}{c}{$\widehat{R}$} & ESS$_{\mathrm{bulk}}$/s & s/1k iter \\"]
+           r"model & s/1k iter & ESS$_{\mathrm{bulk}}$ & ESS$_{\mathrm{tail}}$ & "
+           r"\multicolumn{1}{c}{$\widehat{R}$} & ESS$_{\mathrm{bulk}}$/s \\"]
     for n, (ds, head) in enumerate(DATASETS):
         s = m[m.dataset == ds]
         out.append(r"\midrule" if n == 0 else r"\midrule")
@@ -311,10 +311,10 @@ def diagnostics_table(diag, base):
             # differ materially where cost varies across datasets -- MedPois
             # infers D, giving 119 by mean-of-ratios against 73 by ratio-of-means.
             out.append(
-                f"{lbl} & {g.essmu_bulk_med.mean():.0f} & "
+                f"{lbl} & {(g.time_s / 40).mean():.2f} & "
+                f"{g.essmu_bulk_med.mean():.0f} & "
                 f"{g.essmu_tail_med.mean():.0f} & {g.rhatmu_rank_max.mean():.3f} & "
-                f"{g.essmu_bulk_med.mean() / g.time_s.mean():.0f} & "
-                f"{(g.time_s / 40).mean():.2f}" + r" \\")
+                f"{g.essmu_bulk_med.mean() / g.time_s.mean():.0f}" + r" \\")
     out += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(out)
 
