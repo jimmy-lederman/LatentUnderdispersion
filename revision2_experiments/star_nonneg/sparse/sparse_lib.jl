@@ -28,9 +28,21 @@ DATA = Dict(
 
 readm(f) = Matrix(CSV.read(f, DataFrame))[1:end, 2:end]
 
+# Design B (matches the Section 6.3 sweep): each replicate is its own dataset,
+# written by make_sparse_data.jl as <ds>_{Y,U_NK}_<seed>.csv. Datasets without
+# per-seed files (the dense CMP control) fall back to the single fixed matrix in
+# DATA, where the seed varies only the heldout mask and the chain inits.
+function datafiles(ds, seed)
+    yb = joinpath(HERE, "data", "$(ds)_Y_$(seed).csv")
+    ub = joinpath(HERE, "data", "$(ds)_U_NK_$(seed).csv")
+    isfile(yb) && isfile(ub) && return (yb, ub, true)
+    haskey(DATA, ds) || error("no per-seed data for $ds seed $seed and no fixed dataset")
+    return (DATA[ds][1], DATA[ds][2], false)
+end
+
 function build(mname, ac, N, M, K)
     if mname == "poisson";      return PoissonMF(N, M, K, ac, 1.0, ac, 0.01)
-    elseif mname == "medpois";  return OrderStatisticPoissonMF(N, M, K, ac, 1.0, ac, 0.01, 15, 2, 0.5)
+    elseif mname == "medpois";  return OrderStatisticPoissonMF(N, M, K, ac, 1.0, ac, 0.01, 9, 2, 0.5)   # Dmax 9, as in Section 6.3
     elseif mname == "starnn_slice";      return STARMFNNsp(N, M, K, ac, ac, 0.01, 1.0, 1.0, identity, identity, :slice)
     elseif mname == "starnn_mh";         return STARMFNNsp(N, M, K, ac, ac, 0.01, 1.0, 1.0, identity, identity, :mh)
     # sqrt variants: on heavy-tailed data g(x)=x badly handicaps STAR -- with
@@ -43,9 +55,10 @@ function build(mname, ac, N, M, K)
     else error("unknown model $mname") end
 end
 
-function run_one(ds, mname, ac, seed; NS=2000, NB=2000, NC=4)
-    Y = readm(DATA[ds][1]); N, M = size(Y); K = 3
-    raw = readm(DATA[ds][2])
+function run_one(ds, mname, ac, seed; NS=5000, NB=5000, NC=4, outdir=joinpath(HERE, "results_b"))
+    yfile, ufile, perseed = datafiles(ds, seed)
+    Y = readm(yfile); N, M = size(Y); K = 3
+    raw = readm(ufile)
     Utrue = size(raw, 1) == N ? Float64.(raw) : Float64.(permutedims(raw))
     data = Dict("Y_NM" => Y)
     model = build(mname, ac, N, M, K)
@@ -97,10 +110,10 @@ function run_one(ds, mname, ac, seed; NS=2000, NB=2000, NC=4)
                     essll_bulk=MCD.ess(ll; kind=:bulk),
                     cosine=cosine, time_s=t, ess_per_s=median(essb) / t,
                     accept=isempty(acc) ? NaN : mean(acc), iters=NC * (NS + NB))
-    outdir = joinpath(HERE, "results"); mkpath(outdir)
+    mkpath(outdir)
     CSV.write(joinpath(outdir, "$(ds)_$(mname)_$(ac)_$(seed).csv"), row)
-    @printf("done %s %s a=c=%.2f seed %d: ir %.4f essmu %.0f ess/s %.1f cos %.3f acc %.2f (%.0fs)\n",
-            ds, mname, ac, seed, ir, median(essb), median(essb) / t, cosine,
+    @printf("done %s%s %s a=c=%.2f seed %d: ir %.4f essmu %.0f ess/s %.1f cos %.3f acc %.2f (%.0fs)\n",
+            ds, perseed ? "" : "[fixed]", mname, ac, seed, ir, median(essb), median(essb) / t, cosine,
             isempty(acc) ? NaN : mean(acc), t)
 
 end

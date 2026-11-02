@@ -209,12 +209,44 @@ function aligned_phi_theta(D, t, mask)
     (PH, thR)
 end
 
-# median / p90 / mean-ESS of a (draws, chains, params) array, ignoring degenerate params
+# median Rhat and mean bulk/tail ESS of a (draws, chains, params) array, ignoring
+# degenerate params. The p90 of Rhat was dropped: it is an upper order statistic over
+# 300 monitored cells, so it reports the worst-behaved few rather than the typical cell,
+# and Tables D.1 and E.1 carry no equivalent column.
 function quant3(A)
     rs = filter(isfinite, vec(safe(rhat, A)))
-    es = filter(isfinite, vec(ess_bulk(A)))
-    (isempty(rs) ? NaN : median(rs), isempty(rs) ? NaN : quantile(rs, 0.9),
-     isempty(es) ? NaN : mean(es), length(rs))
+    eb = filter(isfinite, vec(ess_bulk(A)))
+    et = filter(isfinite, vec(ess_tail(A)))
+    (isempty(rs) ? NaN : median(rs),
+     isempty(eb) ? NaN : mean(eb),
+     isempty(et) ? NaN : mean(et), length(rs))
+end
+
+# Seconds per 1,000 iterations, from ONE cpu class only. The eps = 0 grid was not pinned to
+# a hardware class, and the spread across classes is large enough to swamp any difference
+# between arms: the D-inferred arm reads 3228 s/1k on graniterapids against 6791 on znver3.
+# sapphirerapids is the one class that ran every arm (11-20 of the 20 cells each), so the
+# column is built from those cells and the rest are ignored.
+function nsweeps_of(D, t, ms)
+    for m in ms, c in CHAINS
+        f = path(D, t, m, c)
+        isfile(f) && return jldopen(fh -> read(fh, "nsweeps"), f, "r")
+    end
+    return NaN
+end
+
+const TIMECPU = "sapphirerapids"
+function timing_s1k(D, t, ms)
+    v = Float64[]
+    for m in ms, c in CHAINS
+        f = path(D, t, m, c)
+        isfile(f) || continue
+        cpu, sec, nsw = jldopen(f, "r") do fh
+            (read(fh, "cpu"), read(fh, "seconds"), read(fh, "nsweeps"))
+        end
+        cpu == TIMECPU && push!(v, 1000 * sec / nsw)
+    end
+    (isempty(v) ? NaN : median(v), length(v))
 end
 
 function complete_masks(D, t)
@@ -296,10 +328,15 @@ function main()
     # 2.3 measures that non-identifiability, not the sampler. Reporting it as a convergence
     # statistic invites exactly the wrong reading, so the factors are discussed qualitatively
     # in the text instead. aligned_phi_theta is kept for that discussion and for the figures.
-    @printf("%-28s |%s|%s\n", "", ctr("mu_it", 27), ctr("D_it", 27))
-    @printf("%-28s |%s|%s\n", "model",
-            ctr("Rhat med   p90   ESS/ch", 27), ctr("Rhat med   p90   ESS/ch", 27))
-    println("-"^(28 + 2*28 + 1))
+    # Same six columns as Tables D.1 and E.1: cost first, then the three diagnostics of the
+    # fitted mean and the rate they imply. D_it keeps a short block of its own because it is
+    # the parameter this model introduces, and it is pinned in the fixed-order arms.
+    @printf("%-28s %10s %9s %9s %8s %9s   %9s %9s %8s\n",
+            "", "", "mu_it", "", "", "", "D_it", "", "")
+    @printf("%-28s %10s %9s %9s %8s %9s   %9s %9s %8s\n",
+            "model", "s/1k it", "ESSbulk", "ESStail", "Rhat", "ESSb/s",
+            "ESSbulk", "ESStail", "Rhat")
+    println("-"^105)
     for (D, t, lab) in allcfg
         ms = avail[(D,t)]
         isempty(ms) && continue
@@ -320,20 +357,29 @@ function main()
         md(v) = (w = filter(isfinite, v); isempty(w) ? NaN : median(w))
         # D is PINNED in the fixed-order arms: it is a constant, not an estimand, so there is
         # nothing to diagnose and the columns print as dashes rather than a misleading NaN.
-        trip(a, b, e) = @sprintf("   %6.2f %6.2f %8.0f  ", a, b, e)
-        dash3 = "       ---    ---      ---  "
-        dcell = D > 0 ? dash3 : trip(md(d5), md(d9), md(de))
-        @printf("%-28s |%s|%s\n", lab, trip(md(mu5), md(mu9), md(mue)), dcell)
+        (s1k, ntime) = timing_s1k(D, t, ms)
+        essb = md(mu9)                      # quant3 returns (Rhat, ESSbulk, ESStail, n)
+        # ess() on a (draws, chains, params) array POOLS the chains, so essb is the total
+        # over all four. It must therefore be divided by the FOUR-chain wall-clock, not one
+        # chain's, which is also the convention Table E.1 uses.
+        esss = (isfinite(essb) && isfinite(s1k) && s1k > 0) ?
+               essb / (length(CHAINS) * s1k * nsweeps_of(D, t, ms) / 1000) : NaN
+        dcell = D > 0 ? "       ---       ---      ---" :
+                @sprintf("   %9.0f %9.0f %8.2f", md(d9), md(de), md(d5))
+        @printf("%-28s %10.0f %9.0f %9.0f %8.2f %9.4f  %s   (timing n=%d)\n",
+                lab, s1k, essb, md(mue), md(mu5), esss, dcell, ntime)
         D == 0 && !isempty(dvary) &&
             @printf("%-28s   (D varies in %d of %d tracked cells; the rest sit at the Dmax ceiling)\n",
                     "", round(Int, median(dvary)), round(Int, median(dtot)))
     end
 
     println()
-    println("Every figure is the median across the available train/test splits. med / p90 are")
-    println("quantiles of Rhat over the 300 tracked cells. ESS is bulk ESS per chain.")
-    println("D is pinned in the fixed-order arms, hence the dashes. No timing is reported; see")
-    println("the environment block.")
+    println("Every figure is the median across the available train/test splits. Rhat is the")
+    println("median split-Rhat over the 300 tracked cells; ESS is POOLED over the four chains.")
+    println("ESSb/s divides it by the four-chain wall-clock. D is pinned in fixed-order arms, hence")
+    println("the dashes. TIMING IS FROM sapphirerapids CELLS ONLY (n shown per row): the grid")
+    println("was not pinned to a hardware class and the spread between classes is larger than")
+    println("the spread between arms, so mixing them would be meaningless.")
     println("theta and phi are deliberately not tabulated: at K = 5 the factors are not")
     println("identified, so their Rhat measures label-switching and a dead minor factor rather")
     println("than sampler convergence. They are discussed qualitatively in the text.")

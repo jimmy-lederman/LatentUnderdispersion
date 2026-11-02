@@ -22,9 +22,20 @@
 #   cos_proc  -- optimal orthogonal rotation (Procrustes) of each draw onto the
 #                truth, averaged over draws, then column-wise cosine
 #
-# Procrustes is the more generous metric (K^2 continuous parameters versus K!
-# discrete choices), so cos_proc >= cos_perm essentially always; the informative
-# quantity is the GAP, which measures how much of the mismatch was pure rotation.
+# Procrustes is the more generous metric -- K(K-1)/2 = 3 continuous parameters fitted
+# per draw versus K! = 6 discrete choices made once -- so cos_proc >= cos_perm essentially
+# always; the informative quantity is the GAP, which measures how much of the mismatch was
+# pure rotation. (An earlier version of this comment said K^2 continuous parameters. That
+# overstates it: the orthogonal group O(K) is K(K-1)/2-dimensional, not K^2.)
+#
+# NOTE (2026-10-19): cos_proc is NOT reported in the paper. Both metrics align to the
+# TRUTH, but a permutation is a relabeling a practitioner can also do by aligning fits to
+# a common reference, whereas a Procrustes rotation is a continuous fit to the answer that
+# no user of the method could carry out. The paper instead makes the identifiability
+# argument directly and reports the oracle-free orbit diagnostic; see
+# star_nonneg/PLAN.md. This script is kept because the perm/proc gap is still the cleanest
+# internal check that non-negativity leaves no rotational freedom (the gap is <= 0.002 for
+# every non-negative model).
 # For a non-negative model the gap should be near zero -- that is the internal
 # check that the implementation is sound, and it held on two test cells (medpois
 # 0.942 vs 0.942, mednb 0.989 vs 0.991).
@@ -37,15 +48,24 @@ using JLD, CSV, DataFrames, LinearAlgebra, Statistics, Combinatorics, Printf
 task_id = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 1
 njobs   = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 1
 
-const SAMPDIR = joinpath(@__DIR__, "results", "samples")
-const OUTDIR  = joinpath(@__DIR__, "results_cos")
-const DATADIR = joinpath(@__DIR__, "../../../revison_experiments/factorexperiment/data")
+# optional 3rd arg selects the campaign. Design B has ONE TRUTH PER SEED
+# (gen/data/<ds>_U_NK_<seed>.csv), not one fixed truth per DGP, so loadtruth
+# takes the seed as well.
+const DESIGN  = length(ARGS) >= 3 ? ARGS[3] : "A"
+@assert DESIGN in ("A", "B")
+const RESROOT = DESIGN == "A" ? "results" : "results_b"
+const SAMPDIR = joinpath(@__DIR__, RESROOT, "samples")
+const OUTDIR  = joinpath(@__DIR__, DESIGN == "A" ? "results_cos" : "results_b_cos")
+const DATADIR = DESIGN == "A" ?
+    joinpath(@__DIR__, "../../../revison_experiments/factorexperiment/data") :
+    joinpath(@__DIR__, "../gen/data")
 const TRUTH = Dict("CMP" => "CMPU_NK2.csv", "GC" => "GCU_NK.csv",
                    "Poisson" => "PoisU_NK.csv", "NB" => "NBU_NK.csv")
 mkpath(OUTDIR)
 
-function loadtruth(ds, N)
-    A = Matrix(CSV.read(joinpath(DATADIR, TRUTH[ds]), DataFrame))[1:end, 2:end]
+function loadtruth(ds, N, seed)
+    fname = DESIGN == "A" ? TRUTH[ds] : "$(ds)_U_NK_$(seed).csv"
+    A = Matrix(CSV.read(joinpath(DATADIR, fname), DataFrame))[1:end, 2:end]
     return size(A, 1) == N ? Float64.(A) : Float64.(permutedims(A))
 end
 
@@ -64,11 +84,11 @@ end
 colcos(Ut, Um, K) = mean(abs(dot(Ut[:, k], Um[:, k])) /
                          (norm(Ut[:, k]) * norm(Um[:, k])) for k in 1:K)
 
-function cosines(path, ds)
+function cosines(path, ds, seed)
     d = JLD.load(path)
     U = d["U"]; nch, ns = d["nchains"], d["nsamples"]
     N, K = size(U, 2), size(U, 3)
-    Ut = loadtruth(ds, N)
+    Ut = loadtruth(ds, N, seed)
     G = nch * ns
 
     # --- shipped metric: per-chain permutation to that chain's first draw,
@@ -121,7 +141,7 @@ for (i, f) in enumerate(mine)
     mname = join(parts[2:end-1], "_")
     haskey(TRUTH, ds) || continue
     try
-        r = cosines(joinpath(SAMPDIR, f), ds)
+        r = cosines(joinpath(SAMPDIR, f), ds, seed)
         CSV.write(out, DataFrame(; dataset = ds, model = mname, seed = seed, pairs(r)...))
     catch e
         println("FAILED $stem: ", first(sprint(showerror, e), 300))

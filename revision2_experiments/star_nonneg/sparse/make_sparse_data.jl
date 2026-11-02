@@ -21,7 +21,10 @@
 # blocks, columns of U on the simplex, CSVs with an R-style index column, U and
 # V stored K x N and K x M.
 #
-# Usage: julia --project=../../.. make_sparse_data.jl [seed]
+# Usage: WRITE=1 PREFIX=SparsePois NU=1 RATE=0.17 julia --project=../../.. make_sparse_data.jl [seeds...]
+# RATE=0.17 puts the count level at Y mean ~1.8 with ~69% zeros, matching both
+# the Section 6.3 dense data and the superseded fixed SparsePois matrix.
+# Default seeds are 1..25, one dataset per replicate (design B).
 
 using Random, Distributions, Printf, CSV, DataFrames, SpecialFunctions, Statistics
 
@@ -48,7 +51,6 @@ const RATE = env("RATE", 0.045)         # gamma rate; matches the dense data's m
 # needs before it converges under a sparse prior (see PLAN.md).
 const PREFIX = get(ENV, "PREFIX", "SparseCMP")
 
-seed = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 20260812
 blockof(i, n, k) = min(k, div((i - 1) * k, n) + 1)
 
 "Exact draw from CMP(lambda, nu) by inverse CDF on an adaptive support."
@@ -66,40 +68,54 @@ function rand_cmp(rng, lambda, nu)
     return ymax
 end
 
-rng = MersenneTwister(seed)
-U = zeros(N, K); V = zeros(K, M)
-support = Dict{Int,Vector{Int}}()
-for k in 1:K
-    inblock = [i for i in 1:N if blockof(i, N, K) == k]
-    support[k] = sort(shuffle(rng, inblock)[1:min(SU, length(inblock))])
-    U[:, k] = rand(rng, Dirichlet([i in support[k] ? A_ON : A_OFF for i in 1:N]))
-    for j in 1:M
-        V[k, j] = rand(rng, Gamma(blockof(j, M, K) == k ? C_HI : C_LO, 1 / RATE))
+"One replicate: loadings, weights and counts from a single seed."
+function gen(seed)
+    rng = MersenneTwister(seed)
+    U = zeros(N, K); V = zeros(K, M)
+    support = Dict{Int,Vector{Int}}()
+    for k in 1:K
+        inblock = [i for i in 1:N if blockof(i, N, K) == k]
+        support[k] = sort(shuffle(rng, inblock)[1:min(SU, length(inblock))])
+        U[:, k] = rand(rng, Dirichlet([i in support[k] ? A_ON : A_OFF for i in 1:N]))
+        for j in 1:M
+            V[k, j] = rand(rng, Gamma(blockof(j, M, K) == k ? C_HI : C_LO, 1 / RATE))
+        end
+    end
+    Mu = U * V
+    Y = [rand_cmp(rng, Mu[i, j], NU) for i in 1:N, j in 1:M]
+    return U, V, Mu, Y, support
+end
+
+# Design B, matching the Section 6.3 sweep: each replicate is a FRESH dataset,
+# not a fresh heldout mask on one fixed dataset, so the reported spread is over
+# datasets. Files are named <PREFIX>_{Y,U_NK,V_KM}_<seed>.csv, mirroring
+# star_nonneg/gen/data. The legacy single-dataset files (<PREFIX>factor.csv etc.)
+# are left in place; they back the superseded fixed-data grid.
+seeds = isempty(ARGS) ? collect(1:25) : parse.(Int, ARGS)
+
+d = joinpath(@__DIR__, "data")
+write_out = get(ENV, "WRITE", "0") == "1"
+write_out && mkpath(d)
+wr(path, A) = CSV.write(path, DataFrame(hcat(string.(1:size(A, 1)), A),
+                                        ["", ["V$(j)" for j in 1:size(A, 2)]...]))
+
+@printf("%s | SU=%d a_on=%.2f a_off=%.3f c=(%.2f,%.2f) rate=%.3f nu=%.1f | %d replicate(s)\n",
+        PREFIX, SU, A_ON, A_OFF, C_HI, C_LO, RATE, NU, length(seeds))
+ymeans = Float64[]; yzeros = Float64[]; vmr = Float64[]
+for seed in seeds
+    U, V, Mu, Y, support = gen(seed)
+    push!(ymeans, mean(Y)); push!(yzeros, 100 * mean(Y .== 0))
+    push!(vmr, var(Y) / mean(Y))
+    @printf("  seed %3d | mu mean %6.2f | Y mean %5.2f var/mean %5.2f max %4d zeros %4.1f%% | U<0.01 %4.1f%%\n",
+            seed, mean(Mu), mean(Y), var(Y) / mean(Y), maximum(Y),
+            100 * mean(Y .== 0), 100 * mean(U .< 0.01))
+    if write_out
+        wr(joinpath(d, "$(PREFIX)_Y_$(seed).csv"), Y)
+        wr(joinpath(d, "$(PREFIX)_U_NK_$(seed).csv"), permutedims(U))
+        wr(joinpath(d, "$(PREFIX)_V_KM_$(seed).csv"), V)
     end
 end
-Mu = U * V
-Y = [rand_cmp(rng, Mu[i, j], NU) for i in 1:N, j in 1:M]
-
-@printf("seed %d | SU=%d a_on=%.2f a_off=%.3f c=(%.2f,%.2f) rate=%.3f nu=%.1f\n",
-        seed, SU, A_ON, A_OFF, C_HI, C_LO, RATE, NU)
-@printf("mu   : mean %8.2f  median %8.2f  max %9.2f\n", mean(Mu), median(Mu), maximum(Mu))
-@printf("Y    : mean %8.2f  var/mean %6.3f  max %5d  zeros %4.1f%%\n",
-        mean(Y), var(Y) / mean(Y), maximum(Y), 100 * mean(Y .== 0))
-@printf("U    : frac < 0.01 = %4.1f%%   largest-in-column mean %.3f\n",
-        100 * mean(U .< 0.01), mean(maximum(U, dims = 1)))
-@printf("V    : frac < 1%% of column max = %4.1f%%\n",
-        100 * mean(V .< 0.01 .* maximum(V, dims = 2)))
-for k in 1:K
-    @printf("  factor %d: support %s holds %.3f of the mass\n",
-            k, string(support[k]), sum(U[support[k], k]))
-end
-
-if get(ENV, "WRITE", "0") == "1"
-    d = joinpath(@__DIR__, "data")
-    wr(path, A) = CSV.write(path, DataFrame(hcat(string.(1:size(A, 1)), A),
-                                            ["", ["V$(j)" for j in 1:size(A, 2)]...]))
-    wr(joinpath(d, PREFIX*"factor.csv"), Y)
-    wr(joinpath(d, PREFIX*"U_NK.csv"), permutedims(U))
-    wr(joinpath(d, PREFIX*"V_KM.csv"), V)
-    println("wrote data/$(PREFIX){factor,U_NK,V_KM}.csv")
-end
+@printf("across replicates: Y mean %.2f (%.2f-%.2f), zeros %.1f%% (%.1f-%.1f), var/mean %.2f\n",
+        mean(ymeans), minimum(ymeans), maximum(ymeans),
+        mean(yzeros), minimum(yzeros), maximum(yzeros), mean(vmr))
+write_out && println("wrote data/$(PREFIX)_{Y,U_NK,V_KM}_<seed>.csv for $(length(seeds)) seeds")

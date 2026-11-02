@@ -20,133 +20,179 @@ end
 
 logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
 
-function update_D(model::OrderStatisticPoissonMF, Y_NM, mu_NM)
-    if model.type == 2
-        logprobs = [logbinomial(Int((model.Dmax-1)/2), Int((d-1)/2)) + (d-1)*log(model.p)/2 + (model.Dmax - d)*log(1-model.p)/2 for d in 1:2:model.Dmax]
-    else
-        logprobs = [logbinomial(model.Dmax-1, d-1) + (d-1)*log(model.p) + (model.Dmax - d)*log(1-model.p) for d in 1:model.Dmax]
+# Per-cell candidate log-likelihoods, fused across all candidate D. Fills llik.
+#
+# Replaces, per cell, one incomplete-gamma (cdf), one pdf and one lgamma (logpdf)
+# with the Poisson recurrence f(k) = f(k-1)*mu/k from f(0) = exp(-mu): one exp, one
+# log and Y multiplies, which also yields F(Y-1) and the survival S(Y) = 1-F(Y-1)-f(Y)
+# with no special functions. The recurrence is MORE accurate than the incomplete
+# gamma near Y ~ mu (max error 5e-11 vs 6e-6 against 256-bit BigFloat on the NB
+# data), so this is a precision gain as well as a speed one. The power buffers and
+# the outer product pA[a]*pB[b] are then built once and shared by every candidate,
+# instead of being rebuilt inside each candidate's grid call. Measured 3.3-3.7x on
+# the D-update at Dmax = 9 across all four Section 6.3 datasets, identical
+# log-probabilities to ~1e-13 where the old path was itself accurate.
+#
+# S(Y) = 1-F(Y-1)-f(Y) loses precision when Y is far above mu (S tiny); it is then
+# recomputed by summing the forward tail f(Y+1)+f(Y+2)+..., which is exact and
+# cheap because those terms decay geometrically.
+@inline function _cell_lliks_fused!(llik::Vector{Float64}, Y::Int, mu::Float64,
+                                    cands::Vector{Int}, ranks::Vector{Int},
+                                    T::Vector{Matrix{Float64}}, Dmax::Int,
+                                    pA::Vector{Float64}, pE::Vector{Float64},
+                                    pB::Vector{Float64}, P::Vector{Float64})
+    f0 = exp(-mu)
+    fY = f0; FYm1 = 0.0
+    @inbounds for k in 1:Y
+        FYm1 += fY
+        fY *= mu / k
     end
-    @views for idx in 1:(model.N * model.M)
-        tid = Threads.threadid()
-        n = div(idx - 1, model.M) + 1
-        m = mod(idx - 1, model.M) + 1
-        Y = Y_NM[n,m]
-        mu = mu_NM[n,m]
-        @views for d in 1:model.Dmax
-            if model.type == 2 && d % 2 == 0
-                continue
-            end
-            if model.type == 1
-                j = 1
-                logprobs[d] += logpmfOrderStatPoisson(Y, mu, d, j)
-            elseif model.type == 2
-                j = div(d,2) + 1
-                logprobs[Int(div(d,2)+1)] += logpmfOrderStatPoisson(Y, mu, d, j)
-            else
-                j = d
-                logprobs[d] += logpmfOrderStatPoisson(Y, mu, d, j)
-            end
-
+    S1 = 1.0 - FYm1 - fY
+    # Recompute S by forward summation only when 1 - F has actually lost precision:
+    # relative error of the subtraction is eps/S, so at S >= 1e-3 it is <= 2e-13.
+    # (A 0.5 threshold fired on half of all cells and cost 30-50 iterations each --
+    # measured as 17.6 us of a 46 us D-update.) Below 1e-3, Y >> mu and the tail
+    # decays fast, so the sum is short.
+    if S1 < 1e-3
+        S1 = 0.0; g = fY
+        @inbounds for k in (Y+1):(Y+2000)
+            g *= mu / k
+            S1 += g
+            g < 1e-17 * S1 && break
         end
     end
-
-    if model.type == 2
-        D = 2*argmax(rand(Gumbel(0,1), length(logprobs)) .+ logprobs) - 1
-    else
-        D = argmax(rand(Gumbel(0,1), model.Dmax) .+ logprobs)
+    logfY = Y * log(mu) - mu - _LF[Y+1]
+    pA[1] = 1.0; pE[1] = 1.0; pB[1] = 1.0
+    @inbounds for k in 1:Dmax
+        pA[k+1] = pA[k] * FYm1; pE[k+1] = pE[k] * fY; pB[k+1] = pB[k] * S1
     end
-    return D
-end
-
-function update_D_faster(model::OrderStatisticPoissonMF, Y_NM, mu_NM)
-    # Compute prior contribution once
-    if model.type == 2
-        base_logprobs = [logbinomial(Int((model.Dmax-1)/2), Int((d-1)/2)) +
-                         (d-1)*log(model.p)/2 + (model.Dmax - d)*log(1-model.p)/2
-                         for d in 1:2:model.Dmax]
-        logprobs_len = length(base_logprobs)
-    else
-        base_logprobs = [logbinomial(model.Dmax-1, d-1) +
-                         (d-1)*log(model.p) + (model.Dmax - d)*log(1-model.p)
-                         for d in 1:model.Dmax]
-        logprobs_len = model.Dmax
+    W = Dmax + 1
+    rmax = ranks[end]; bmax = Dmax - ranks[1]    # widest a-range and b-range over candidates
+    @inbounds for b in 0:bmax, a in 0:(rmax-1)
+        P[a+1 + W*b] = pA[a+1] * pB[b+1]
     end
-
-    # Allocate per-thread accumulator arrays (initialized to zero)
-    nt = Threads.nthreads()
-    logprobs_thr = [zeros(Float64, logprobs_len) for _ in 1:nt]
-    # Coefficient tables for the cancellation-free grid pmf: built once per sweep
-    # (not per cell), plus per-thread power buffers.
-    rank_of(d) = model.type == 1 ? 1 : (model.type == 2 ? div(d,2) + 1 : d)
-    dstep = model.type == 2 ? 2 : 1
-    gridT = Dict{Int,Matrix{Float64}}()
-    for d in 1:dstep:model.Dmax
-        d > 1 && (gridT[d] = orderstat_grid_coefs(d, rank_of(d)))
-    end
-    pA_thr = [zeros(Float64, model.Dmax + 1) for _ in 1:nt]
-    pE_thr = [zeros(Float64, model.Dmax + 1) for _ in 1:nt]
-    pB_thr = [zeros(Float64, model.Dmax + 1) for _ in 1:nt]
-
-    # Threaded loop over all entries
-    @threads for idx in 1:(model.N * model.M)
-        tid = Threads.threadid()
-        n = div(idx - 1, model.M) + 1
-        m = mod(idx - 1, model.M) + 1
-        Y = Y_NM[n,m]
-        mu = mu_NM[n,m]
-        lp = logprobs_thr[tid]
-
-        # the parent cdf/pmf at Y do not depend on the candidate d — evaluate once
-        dist = Poisson(mu)
-        FY = cdf(dist, Y)
-        pdfY = pdf(dist, Y)
-        lpY = logpdf(dist, Y)
-
-        @inbounds for d in 1:model.Dmax
-            # Skip even d for type 2
-            if model.type == 2 && d % 2 == 0
-                continue
+    @inbounds for c in 1:length(cands)
+        d = cands[c]; r = ranks[c]
+        if d == 1
+            llik[c] = logfY; continue
+        end
+        Tc = T[c]; s = 0.0
+        for b in 0:(d-r)
+            pB[b+1] == 0.0 && continue
+            for a in 0:(r-1)
+                pA[a+1] == 0.0 && break
+                e = d - a - b; e < 1 && continue
+                s += Tc[a+1, b+1] * P[a+1 + W*b] * pE[e+1]
             end
-
-            j = model.type == 1 ? 1 : (model.type == 2 ? div(d,2) + 1 : d)
-            if d == 1
-                llik = lpY
-            else
-                # cancellation-free restricted-multinomial expansion; falls back to the
-                # incomplete-beta difference and then to BigFloat, exactly as before
-                llik = logpmf_orderstat_grid(FY, pdfY, d, j, gridT[d],
-                                             pA_thr[tid], pE_thr[tid], pB_thr[tid])
-                if isnan(llik)
-                    llik = Distributions.logdiffcdf(_os_unif(d, j), FY, FY - pdfY)
-                    if isinf(llik) || isnan(llik)
-                        llik = logprobOrderStatisticPoisson(Y, mu, d, j)
-                    end
+        end
+        if s > 0.0
+            llik[c] = log(s)
+        else
+            # underflow: redo this candidate in log space. Only reached when f(Y)
+            # is tiny (deep tail), so the cost is irrelevant.
+            lF = FYm1 > 0.0 ? log(FYm1) : -Inf
+            lS = S1 > 0.0 ? log(S1) : -Inf
+            m = -Inf
+            for b in 0:(d-r), a in 0:(r-1)
+                e = d - a - b; e < 1 && continue
+                t = log(Tc[a+1, b+1]) + a*lF + e*logfY + b*lS
+                t > m && (m = t)
+            end
+            if isfinite(m)
+                acc = 0.0
+                for b in 0:(d-r), a in 0:(r-1)
+                    e = d - a - b; e < 1 && continue
+                    acc += exp(log(Tc[a+1, b+1]) + a*lF + e*logfY + b*lS - m)
                 end
-            end
-
-            if model.type == 2
-                lp[div(d,2)+1] += llik
+                llik[c] = m + log(acc)
             else
-                lp[d] += llik
+                llik[c] = -Inf
             end
         end
     end
-
-    # Sum threads and add prior contribution
-    logprobs = reduce(+, logprobs_thr)
-    logprobs .+= base_logprobs  # add prior once
-
-    # Sample D using Gumbel-max trick
-    if model.type == 2
-        D_idx = argmax(rand(Gumbel(0,1), logprobs_len) .+ logprobs)
-        D = 2*D_idx - 1
-    else
-        D = argmax(rand(Gumbel(0,1), model.Dmax) .+ logprobs)
-    end
-
-    return D
+    return nothing
 end
 
+# Everything about the D-update that depends only on (Dmax, type, p) -- the candidate
+# set, ranks, grid coefficient tables and prior log-probabilities -- is built once per
+# process and cached. Rebuilding the tables per sweep cost ~216 loggamma calls at
+# Dmax = 9, about 40% of the fused kernel's own time.
+const _DSETUP = Dict{Tuple{Int,Int,Float64},
+                     NamedTuple{(:cands,:ranks,:T,:base),
+                                Tuple{Vector{Int},Vector{Int},Vector{Matrix{Float64}},Vector{Float64}}}}()
+function _dsetup(Dmax::Int, type::Int, p::Float64)
+    get!(_DSETUP, (Dmax, type, p)) do
+        cands = type == 2 ? collect(1:2:Dmax) : collect(1:Dmax)
+        ranks = [type == 1 ? 1 : (type == 2 ? div(d,2)+1 : d) for d in cands]
+        if type == 2
+            n = div(Dmax-1, 2)
+            base = [logbinomial(n, k) + k*log(p) + (n-k)*log(1-p) for k in 0:n]
+        else
+            base = [logbinomial(Dmax-1, d-1) + (d-1)*log(p) + (Dmax-d)*log(1-p) for d in cands]
+        end
+        T = [d == 1 ? zeros(0,0) : orderstat_grid_coefs(d, r) for (d, r) in zip(cands, ranks)]
+        (cands=cands, ranks=ranks, T=T, base=base)
+    end
+end
+
+# Per-cell work as a top-level function with every input passed explicitly. A closure
+# here captured a dozen variables, and Julia boxes captured variables it cannot prove
+# constant, dropping the whole body to dynamic dispatch -- measured as a 2-3x loss.
+@inline function _dupdate_cell!(tot::Vector{Float64}, llik::Vector{Float64}, Y::Int, mu::Float64,
+                                cands::Vector{Int}, ranks::Vector{Int}, T::Vector{Matrix{Float64}},
+                                Dmax::Int, pA::Vector{Float64}, pE::Vector{Float64},
+                                pB::Vector{Float64}, P::Vector{Float64})
+    nc = length(cands)
+    if mu > 600.0 || Y > _LF_MAX || !(mu > 0.0)
+        dist = Poisson(mu); FY = cdf(dist, Y); pdfY = pdf(dist, Y); lpY = logpdf(dist, Y)
+        @inbounds for c in 1:nc
+            d = cands[c]; r = ranks[c]
+            if d == 1; llik[c] = lpY; continue; end
+            v = logpmf_orderstat_grid(FY, pdfY, d, r, T[c], pA, pE, pB, lpY)
+            if isnan(v)
+                v = Distributions.logdiffcdf(_os_unif(d, r), FY, FY - pdfY)
+                (isinf(v) || isnan(v)) && (v = logprobOrderStatisticPoisson(Y, mu, d, r))
+            end
+            llik[c] = v
+        end
+    else
+        _cell_lliks_fused!(llik, Y, mu, cands, ranks, T, Dmax, pA, pE, pB, P)
+    end
+    @inbounds for c in 1:nc; tot[c] += llik[c]; end
+    return nothing
+end
+
+function update_D_fused(model::OrderStatisticPoissonMF, Y_NM, mu_NM)
+    st = _dsetup(model.Dmax, model.type, model.p)
+    cands = st.cands; ranks = st.ranks; T = st.T; base = st.base
+    nc = length(cands)
+    nt = Threads.nthreads()
+    tot_thr = [zeros(nc) for _ in 1:nt]
+    llik_thr = [zeros(nc) for _ in 1:nt]
+    pA_thr = [zeros(model.Dmax+1) for _ in 1:nt]
+    pE_thr = [zeros(model.Dmax+1) for _ in 1:nt]
+    pB_thr = [zeros(model.Dmax+1) for _ in 1:nt]
+    P_thr  = [zeros((model.Dmax+1)^2) for _ in 1:nt]
+    NM = model.N * model.M
+    if nt == 1
+        tot = tot_thr[1]; llik = llik_thr[1]
+        pA = pA_thr[1]; pE = pE_thr[1]; pB = pB_thr[1]; P = P_thr[1]
+        @inbounds for idx in 1:NM
+            n = div(idx-1, model.M) + 1; m = mod(idx-1, model.M) + 1
+            _dupdate_cell!(tot, llik, Y_NM[n,m], mu_NM[n,m], cands, ranks, T, model.Dmax, pA, pE, pB, P)
+        end
+    else
+        @threads for idx in 1:NM
+            tid = Threads.threadid()
+            n = div(idx-1, model.M) + 1; m = mod(idx-1, model.M) + 1
+            _dupdate_cell!(tot_thr[tid], llik_thr[tid], Y_NM[n,m], mu_NM[n,m], cands, ranks, T,
+                           model.Dmax, pA_thr[tid], pE_thr[tid], pB_thr[tid], P_thr[tid])
+        end
+    end
+    logprobs = reduce(+, tot_thr) .+ base
+    idx = argmax(rand(Gumbel(0,1), nc) .+ logprobs)
+    return cands[idx]
+end
 
 function evalulateLogLikelihood(model::OrderStatisticPoissonMF, state, data, info, row, col)
     Y = data["Y_NM"][row,col]
@@ -173,9 +219,7 @@ function sample_prior(model::OrderStatisticPoissonMF,info=nothing)
         D = rand(Binomial(model.Dmax - 1, model.p)) + 1
     end
 
-
     dhyper = sample_rate_hyper(V_KM, model.c)   # d | V, conjugate
-
 
     state = Dict("U_NK" => U_NK, "V_KM" => V_KM, "d" => dhyper, "D"=>D)
     return state
@@ -267,7 +311,7 @@ function backward_sample(model::OrderStatisticPoissonMF, data, state, mask=nothi
 
     if isnothing(skipupdate) || !("D" in skipupdate)
         Mu_NM = U_NK * V_KM
-        D = update_D_faster(model, Y_NM, Mu_NM)
+        D = update_D_fused(model, Y_NM, Mu_NM)
     end
 
     dhyper = sample_rate_hyper(V_KM, model.c)   # d | V, conjugate

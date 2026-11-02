@@ -218,7 +218,11 @@ function update_U!(model::STARMFNNsp, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
             told2 = U_NK[i2, k]
 
             t = told1
-            if model.sampler === :exact || a == 1.0
+            # NOTE: only :exact short-circuits to the closed form. :slice and :mh run their
+            # own kernel even at a = 1, where the target IS the truncated normal -- so the
+            # a = 1 column measures what those samplers cost and how well they mix, rather
+            # than silently reporting the conjugate draw under their name.
+            if model.sampler === :exact
                 t = truncgauss(A, B, 0.0, s)
             elseif model.sampler === :mh
                 prop = truncgauss(A, B, 0.0, s)
@@ -280,7 +284,7 @@ function update_V!(model::STARMFNNsp, U_NK, V_KM, Z_NM, Mu_NM, sigma2, drate=mod
             vold = V_KM[k, j]
 
             vnew = vold
-            if model.sampler === :exact || c == 1.0
+            if model.sampler === :exact        # see update_U!: samplers run at c = 1 too
                 vnew = truncgauss(A, B, 0.0, Inf)
             elseif model.sampler === :mh
                 prop = truncgauss(A, B, 0.0, Inf)

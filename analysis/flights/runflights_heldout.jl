@@ -173,10 +173,14 @@ gitcommit = try readchomp(`git -C $ROOTDIR rev-parse --short HEAD`) catch; "unkn
 params = [maskSeed,chainSeed,D,type,g]
 folder = joinpath(ROOTDIR, "output/flights/revisionsamples/")
 mkpath(folder)  #the samples subfolder itself, not just output/flights/
+# MedNB p-update variants write to distinct files so a comparison run cannot clobber the
+# campaign's (revision2_experiments/flights/pmove/). Empty tag = the default :mh10 sampler.
+ptag = (type == 5 && get(ENV, "MEDNB_P_MODE", "mh10") != "mh10") ? "_" * ENV["MEDNB_P_MODE"] : ""
+
 name = type == 1 ? "MedPoissonD$(D)" :
        type == 2 ? "STARg$(g)" :
        type == 3 ? "MedPoissonFlatD$(D)" :
-       type == 5 ? "MedNBD$(D)" : "STARFlatg$(g)"
+       type == 5 ? "MedNBD$(D)$(ptag)" : "STARFlatg$(g)"
 save(folder*"$(name)mask$(maskSeed)chain$(chainSeed).jld",
      "params", params,                 # [maskSeed, chainSeed, D, type, g]
      "samples", samplesnew,

@@ -3,6 +3,9 @@
 # plus compilation is ~20 s, so per-cell invocation would waste over an hour
 # across 300 cells.
 #
+# Budget and replicate design follow the Section 6.3 sweep: 4 chains x 5000
+# after 5000 warmup, and a FRESH dataset per seed (design B).
+#
 # Cell order is shuffled with a fixed seed so no model is systematically
 # scheduled early or late -- wall-clock enters the ESS/s metric, so drift in node
 # load must not correlate with model.
@@ -17,30 +20,32 @@ using Random
 task_id = parse(Int, ARGS[1])
 njobs   = parse(Int, ARGS[2])
 
-const DS      = get(ENV, "DS", "SparsePois")
-const NS      = parse(Int, get(ENV, "NS", "48000"))
-const NB      = parse(Int, get(ENV, "NB", "48000"))
+const DSETS   = split(get(ENV, "DS", "SparsePois,SparsePoisHi"), ",")
+const OUTDIR  = joinpath(@__DIR__, get(ENV, "OUTDIR", "results_b"))
+const NS      = parse(Int, get(ENV, "NS", "5000"))
+const NB      = parse(Int, get(ENV, "NB", "5000"))
 const NC      = parse(Int, get(ENV, "NC", "4"))
-const MODELS  = ["poisson", "medpois", "starnn_slice_sqrt", "starnn_slice", "starnn_mh_sqrt"]
-const ACS     = [1.0, 0.5, 0.25, 0.1, 0.05, 0.01]
-const SEEDS   = 1:10
+const MODELS  = split(get(ENV, "MODELS",
+    "poisson,medpois,starnn_slice_sqrt,starnn_slice,starnn_mh_sqrt"), ",")
+const ACS     = parse.(Float64, split(get(ENV, "ACS", "1.0,0.5,0.25,0.1,0.05,0.01"), ","))
+const SEEDS   = 1:parse(Int, get(ENV, "NSEEDS", "25"))
 
-cells = [(m, a, s) for m in MODELS for a in ACS for s in SEEDS]
+cells = [(d, m, a, s) for d in DSETS for m in MODELS for a in ACS for s in SEEDS]
 shuffle!(MersenneTwister(20260910), cells)
 mine = cells[task_id:njobs:length(cells)]
 println("task $task_id/$njobs: $(length(mine)) of $(length(cells)) cells, "
-        * "$DS, $NC chains x $NS after $NB")
+        * "$(join(DSETS, "+")), $NC chains x $NS after $NB, seeds $(first(SEEDS))-$(last(SEEDS)) -> $(basename(OUTDIR))")
 flush(stdout)
 
-for (i, (m, a, s)) in enumerate(mine)
-    out = joinpath(@__DIR__, "results", "$(DS)_$(m)_$(a)_$(s).csv")
+for (i, (ds, m, a, s)) in enumerate(mine)
+    out = joinpath(OUTDIR, "$(ds)_$(m)_$(a)_$(s).csv")
     if isfile(out) && filesize(out) > 0
-        println("skip $m $a $s"); flush(stdout); continue
+        println("skip $ds $m $a $s"); flush(stdout); continue
     end
     try
-        run_one(DS, m, a, s; NS=NS, NB=NB, NC=NC)
+        run_one(ds, m, a, s; NS=NS, NB=NB, NC=NC, outdir=OUTDIR)
     catch e
-        println("FAILED $m $a $s: ", first(sprint(showerror, e), 300))
+        println("FAILED $ds $m $a $s: ", first(sprint(showerror, e), 300))
     end
     flush(stdout)
 end

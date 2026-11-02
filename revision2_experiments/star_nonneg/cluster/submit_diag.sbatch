@@ -41,6 +41,9 @@ cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")}"
 NJOBS=10
 TASK_ID=${SLURM_ARRAY_TASK_ID}
 
+# Reuse the precompile cache built on scratch (see submit_array.sbatch): home
+# depot second and read-only so installed packages still resolve.
+export JULIA_DEPOT_PATH="/net/scratch/jlederman/julia_depot:$HOME/.julia"
 export JULIA_CPU_TARGET="generic;znver3,clone_all"
 
 echo "=== diag task ${TASK_ID}/${NJOBS} on $(hostname), start $(date) ==="

@@ -116,9 +116,25 @@ const PGRID = collect(0.03:0.04:0.95)
 # only during burn-in matters: the conjugate step is near-self-confirming, so a burn-in-only
 # schedule would leave p frozen wherever the marginal step last put it, giving an
 # artificially narrow posterior for the dispersion.
-const P_MH_EVERY = 10
+# Which p-update to use. Set MEDNB_P_MODE before including this file.
+#   :mh10       marginal RW-MH on logit(p) every 10th sweep, conjugate otherwise (default,
+#               what the August campaign ran)
+#   :mh1        the same move every sweep
+#   :slice1     slice sampling on logit(p) every sweep -- same marginal target, no proposal sd
+#   :initgriddy the Appendix D.2 recipe: griddy p for the first MEDNB_INIT_GRIDDY sweeps,
+#               then the conjugate update alone
+#   :conj       nothing special: the conjugate Beta update on every sweep
+# The comparison lives in revision2_experiments/flights/pmove/.
+const P_MODE      = Symbol(get(ENV, "MEDNB_P_MODE", "mh10"))
+const P_MH_EVERY  = P_MODE === :mh10 ? 10 : 1
+const P_INIT_GRIDDY = parse(Int, get(ENV, "MEDNB_INIT_GRIDDY", "250"))
 const P_MH_NPROP = 5
 const P_MH_SD    = 0.6      # random-walk sd on the logit scale
+# The marginal target is a sum over every distinct Y in a route, so it is sharply peaked:
+# a width of 1.0 on the logit scale put nearly every point outside the slice and spent the
+# whole shrinkage budget. 0.05 is the observed posterior scale of logit(p); stepping out
+# covers the case where it is too small, so this is a starting scale, not a tuned proposal.
+const P_SLICE_W  = 0.05
 
 # marginal log-target for p at fixed mean mu, on the curve r = mu*p/(1-p).
 # Same target the griddy scores; see griddy_p! for why it is the observed-Y marginal.
@@ -172,6 +188,52 @@ function mh_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu)
         r_R[k] = mu * pcur / (1 - pcur)
     end
     return nacc / max(ntry, 1)
+end
+
+
+# Slice sampling on logit(p) at fixed mean, on the same marginal target the MH move scores.
+# Stepping out then shrinking, so the width is a starting scale rather than a tuning knob:
+# too small a w costs a few extra target evaluations, it does not bias the draw.
+function slice_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu)
+    pA = Vector{Float64}(undef, model.Dmax + 1)
+    pE = Vector{Float64}(undef, model.Dmax + 1)
+    pB = Vector{Float64}(undef, model.Dmax + 1)
+    nev = 0
+    @inbounds for k in 1:model.R
+        uYk = uY[k]; isempty(uYk) && continue
+        cYk = cY[k]; D = D_R[k]; j = div(D, 2) + 1; T = tabs_by_D[D]
+        mu = r_R[k] * (1 - p_R[k]) / p_R[k]
+        (mu <= 0 || !isfinite(mu)) && continue
+        # target in theta = logit(p); the log|dp/dtheta| = log(p(1-p)) term is the Jacobian
+        ftheta = function (th)
+            pp = 1 / (1 + exp(-th))
+            (pp <= 0 || pp >= 1) && return -Inf
+            nev += 1
+            return logtarget_p(pp, mu, D, j, uYk, cYk, model, T, pA, pE, pB, bmu) +
+                   log(pp) + log(1 - pp)
+        end
+        th0 = log(p_R[k] / (1 - p_R[k]))
+        f0 = ftheta(th0)
+        isfinite(f0) || continue
+        y = f0 + log(rand())
+        L = th0 - P_SLICE_W * rand(); R = L + P_SLICE_W
+        for _ in 1:20; ftheta(L) > y ? (L -= P_SLICE_W) : break; end
+        for _ in 1:20; ftheta(R) > y ? (R += P_SLICE_W) : break; end
+        # On exhaustion KEEP th0. Returning the last rejected point is not a draw from the
+        # slice and biases p downward -- it put mu at 200 against 134 for every other mode.
+        th = th0
+        for _ in 1:80
+            cand = L + (R - L) * rand()
+            if ftheta(cand) > y
+                th = cand; break
+            end
+            cand < th0 ? (L = cand) : (R = cand)
+        end
+        pnew = 1 / (1 + exp(-th))
+        p_R[k] = pnew
+        r_R[k] = mu * pnew / (1 - pnew)
+    end
+    return nev / max(model.R, 1)      # target evaluations per route, for the cost column
 end
 
 function griddy_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu)
@@ -263,7 +325,11 @@ function backward_sample(model::flights_mednb, data, state, mask = nothing;
     # is the marginal move that actually learns p (the conjugate conditional is centred on
     # wherever p already is; measured, it does not move at this data scale).
     sweep = get(state, "sweep", 0) + 1
-    do_marginal = (sweep % P_MH_EVERY == 0)
+    # :initgriddy runs the marginal move only while initializing, then leaves p to the
+    # conjugate update -- the Appendix D.2 recipe. Every other mode runs it on a schedule.
+    do_marginal = P_MODE === :conj       ? false :
+                  P_MODE === :initgriddy ? (sweep <= P_INIT_GRIDDY) :
+                  (sweep % P_MH_EVERY == 0)
     if !do_marginal
         @views for k in 1:model.R
             p_R[k] = clamp(rand(Beta(model.alpha_p + D_R[k] * route_n[k] * r_R[k],
@@ -280,7 +346,10 @@ function backward_sample(model::flights_mednb, data, state, mask = nothing;
     # ---- p_k | mu : mean-preserving griddy move (replaces the conjugate p step's role
     #      as the dispersion update; see griddy_p! above for why the conjugate one cannot
     #      learn p at this data scale). Resets r_k along the curve r = mu*p/(1-p).
-    accrate = do_marginal ? mh_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu) : NaN
+    accrate = !do_marginal ? NaN :
+              P_MODE === :slice1     ? slice_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu) :
+              P_MODE === :initgriddy ? griddy_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu) :
+                                       mh_p!(r_R, p_R, D_R, uY, cY, model, tabs_by_D, bmu)
 
     # ---- population rate b | r : conjugate (same hierarchy as flights_hier) ----
     bmu = rand(Gamma(model.a0 + model.R * model.a, 1 / (model.b0 + sum(r_R))))

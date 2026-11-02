@@ -33,14 +33,34 @@ using Printf
 const K = 3
 
 function run_one(dataset::String, mname::String, seed::Int;
-                 NSAMPLES::Int=5000, NBURNIN::Int=5000, NTHIN::Int=1, NCHAINS::Int=4)
+                 NSAMPLES::Int=5000, NBURNIN::Int=5000, NTHIN::Int=1, NCHAINS::Int=4,
+                 design::String="A")
 
+    # DESIGN A (submitted experiment): one fixed matrix per DGP; `seed` varies
+    # only the heldout mask and the chain inits, so replicates are train/test
+    # splits of a single dataset.
+    #
+    # DESIGN B: a freshly drawn dataset per seed (gen/make_datasets.R), so
+    # replicates vary the dataset AND its mask, and the reported SE is a
+    # sampling SE over datasets. B writes to results_b/ -- never results/ --
+    # because run_task skips on the existence of results/<ds>_<model>_<seed>.csv
+    # and the two designs share that filename, so a shared directory would merge
+    # the two experiments silently.
+    @assert design in ("A", "B") "design must be \"A\" or \"B\", got $design"
 
-    datadir = joinpath(@__DIR__, "../../../revison_experiments/factorexperiment/data")
-    datafiles = Dict("CMP" => "CMPfactor.csv", "GC" => "GCfactor.csv",
-                     "Poisson" => "Poisfactor.csv", "NB" => "NBfactor.csv")
-    truthfiles = Dict("CMP" => "CMPU_NK2.csv", "GC" => "GCU_NK.csv",
-                      "Poisson" => "PoisU_NK.csv", "NB" => "NBU_NK.csv")
+    if design == "A"
+        datadir = joinpath(@__DIR__, "../../../revison_experiments/factorexperiment/data")
+        datafiles = Dict("CMP" => "CMPfactor.csv", "GC" => "GCfactor.csv",
+                         "Poisson" => "Poisfactor.csv", "NB" => "NBfactor.csv")
+        truthfiles = Dict("CMP" => "CMPU_NK2.csv", "GC" => "GCU_NK.csv",
+                          "Poisson" => "PoisU_NK.csv", "NB" => "NBU_NK.csv")
+        resroot = "results"
+    else
+        datadir = joinpath(@__DIR__, "../gen/data")
+        datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
+        truthfiles = Dict(d => "$(d)_U_NK_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
+        resroot = "results_b"
+    end
 
     mat = Matrix(CSV.read(joinpath(datadir, datafiles[dataset]), DataFrame))[1:end, 2:end]
     N, M = size(mat)
@@ -51,7 +71,12 @@ function run_one(dataset::String, mname::String, seed::Int;
     uvp(st) = vec(st["U_NK"] * st["V_KM"]) .* (1 - st["p"]) ./ st["p"]  # NB identified mean
     registry = Dict(
         "poisson"      => (() -> PoissonMF(N, M, K, 1.0, 1.0, 1.0, 0.01), Dict(), uv),
-        "medpois"      => (() -> OrderStatisticPoissonMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 15, 2, 0.5),
+        # Dmax = 9, matching the OddBinomial(9,.5) prior stated in Section 6.3. Was 15:
+        # the posterior never approached that boundary (largest inferred D = 5, on GC),
+        # paired heldout IR differences between Dmax 9 and 15 covered zero on all four
+        # DGPs across 8 seeds, and 9 is ~1.3x faster because the D-update scores 5
+        # candidates rather than 8.
+        "medpois"      => (() -> OrderStatisticPoissonMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 9, 2, 0.5),
                            Dict(), uv),
         "nb"           => (() -> NegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0), Dict(), uvp),
         "mednb"        => (() -> OrderStatisticNegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0, 3, 2),
@@ -125,7 +150,7 @@ function run_one(dataset::String, mname::String, seed::Int;
 
     # save posterior samples (Float32, chain-major: global index (ch-1)*NSAMPLES+s)
     # so metrics can be recomputed later without refitting. ~2-4 MB/cell.
-    sampdir = joinpath(@__DIR__, "results", "samples")
+    sampdir = joinpath(@__DIR__, resroot, "samples")
     mkpath(sampdir)
     U_save = zeros(Float32, NCHAINS * NSAMPLES, N, K)
     V_save = zeros(Float32, NCHAINS * NSAMPLES, K, M)
@@ -148,7 +173,7 @@ function run_one(dataset::String, mname::String, seed::Int;
     end
     JLD.save(joinpath(sampdir, "$(dataset)_$(mname)_$(seed)_samples.jld"), sampdict, compress=true)
 
-    outdir = joinpath(@__DIR__, "results")
+    outdir = joinpath(@__DIR__, resroot)
     mkpath(outdir)
     open(joinpath(outdir, "$(dataset)_$(mname)_$(seed).csv"), "w") do io
         println(io, "dataset,model,seed,inforate,essmu_med,essmu_min,rhatmu_med,rhatmu_max,essll,rhatll,cosine_to_truth,time_s,iters_per_chain")

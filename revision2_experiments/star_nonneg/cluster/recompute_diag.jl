@@ -38,8 +38,12 @@ using JLD, MCMCDiagnosticTools, Statistics, Printf, DataFrames, CSV
 task_id = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 1
 njobs   = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 1
 
-const SAMPDIR = joinpath(@__DIR__, "results", "samples")
-const OUTDIR  = joinpath(@__DIR__, "results_diag")
+# optional 3rd arg selects the campaign: "A" -> results/, "B" -> results_b/
+const DESIGN  = length(ARGS) >= 3 ? ARGS[3] : "A"
+@assert DESIGN in ("A", "B")
+const RESROOT = DESIGN == "A" ? "results" : "results_b"
+const SAMPDIR = joinpath(@__DIR__, RESROOT, "samples")
+const OUTDIR  = joinpath(@__DIR__, DESIGN == "A" ? "results_diag" : "results_b_diag")
 mkpath(OUTDIR)
 
 # Models whose identified mean is NOT U*V. For the negative-binomial family
@@ -92,7 +96,7 @@ function diag_cell(path::String, mname::String)
     L = dropdims(ll; dims = 2)           # (nsamples, nchains)
     return (essmu_bulk_med = median(bulk), essmu_bulk_min = minimum(bulk),
             essmu_tail_med = median(tail), essmu_tail_min = minimum(tail),
-            rhatmu_rank_max = maximum(rh),
+            rhatmu_rank_med = median(rh), rhatmu_rank_max = maximum(rh),
             essll_bulk = ess(L; kind = :bulk), essll_tail = ess(L; kind = :tail),
             rhatll_rank = rhat(L; kind = :rank))
 end

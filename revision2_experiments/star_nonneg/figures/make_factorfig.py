@@ -7,9 +7,11 @@ Keynote version.
              of three, including the STAR-NN variant added in revision 2
 
 Everything derives from run output, so the figure cannot drift from the tables:
-  data   revison_experiments/factorexperiment/data/CMPfactor.csv
-  truth  revison_experiments/factorexperiment/data/CMPU_NK2.csv
-  fits   revision2_experiments/star_nonneg/cluster/figsamples/CMP_<model>_<seed>_samples.jld
+  data   revision2_experiments/star_nonneg/gen/data/CMP_Y_<seed>.csv        (design B)
+  truth  revision2_experiments/star_nonneg/gen/data/CMP_U_NK_<seed>.csv     (design B)
+  fits   revision2_experiments/star_nonneg/cluster/figsamples_b/CMP_<model>_<seed>_samples.jld
+
+Usage: python3 make_factorfig.py [seed] [A|B]   (default: seed 1, design B)
 
 The .jld files are written by JLD.jl, which is HDF5 underneath, so h5py reads
 them directly -- no Julia round trip. Note HDF5 exposes the axes REVERSED
@@ -71,10 +73,27 @@ from matplotlib.colors import LinearSegmentedColormap, Normalize
 from matplotlib.lines import Line2D
 
 SEED = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+DESIGN = sys.argv[2].upper() if len(sys.argv) > 2 else "B"
+assert DESIGN in ("A", "B"), "design must be A or B"
 DATASET = "CMP"
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATADIR = os.path.join(HERE, "../../../revison_experiments/factorexperiment/data")
-SAMPDIR = os.path.join(HERE, "../cluster/figsamples")
+
+# DESIGN A is the submitted experiment: one fixed matrix per DGP. Its CMP matrix
+# carries the factordata.Rmd orientation bug -- the CMP chunk omits the
+# `Y <- t(Y)` the other three chunks apply, so its ROWS index Phi while
+# CMPU_NK2.csv is Theta. Plotting loadings against that truth compares the wrong
+# axes; it is why design A's CMP cosine sat at 0.93-0.94 against 0.99 elsewhere.
+# DESIGN B redraws a dataset per seed with the transpose applied uniformly, so
+# truth and data agree by construction. The paper's tables are all design B, so
+# the figure defaults to B; pass "A" only to reproduce the submitted version.
+if DESIGN == "A":
+    DATADIR = os.path.join(HERE, "../../../revison_experiments/factorexperiment/data")
+    SAMPDIR = os.path.join(HERE, "../cluster/figsamples")
+    DATAFILE, TRUTHFILE = f"{DATASET}factor.csv", f"{DATASET}U_NK2.csv"
+else:
+    DATADIR = os.path.join(HERE, "../gen/data")
+    SAMPDIR = os.path.join(HERE, "../cluster/figsamples_b")
+    DATAFILE, TRUTHFILE = f"{DATASET}_Y_{SEED}.csv", f"{DATASET}_U_NK_{SEED}.csv"
 
 # Panel (b), filled row-major into 2x3. Each COLUMN pairs a model with its
 # counterpart, so every vertical neighbour differs in exactly one thing:
@@ -141,8 +160,8 @@ def aligned_mean(path, Utrue):
 
 
 # ---------------------------------------------------------------- load
-Y = readmat(f"{DATASET}factor.csv")
-raw = readmat(f"{DATASET}U_NK2.csv")
+Y = readmat(DATAFILE)
+raw = readmat(TRUTHFILE)
 N = Y.shape[0]
 Utrue = raw if raw.shape[0] == N else raw.T
 
@@ -155,11 +174,29 @@ for key, _, _ in PANELS:
     print(f"aligned {key}")
 
 # ---------------------------------------------------------------- draw
+# Math renders in Computer Modern to match the LaTeX document; matplotlib's
+# default mathtext is DejaVu italic, which reads as a different typeface beside
+# the sans-serif panel titles.
+mpl.rcParams["mathtext.fontset"] = "cm"
+
+# Type sizes. The canvas is 19.4in wide but renders at ~6.5in in the paper, a
+# 3x reduction, so these are set large in figure units to stay legible on the
+# page. Kept as named constants because they must move together -- bumping one
+# in isolation is what makes a figure look unbalanced.
+FS_AXIS = 21    # i, j, k and the two colorbar quantities
+FS_TITLE = 18   # model names and "True factor matrix"
+FS_PANEL = 26   # the (a) / (b) markers
+FS_TICK = 14    # colorbar tick numbers
+
+
 def style(ax):
     ax.set_xticks([])
     ax.set_yticks([])
     for s in ax.spines.values():
-        s.set_linewidth(0.6)
+        # Heavier than matplotlib's default: at 0.6pt the border read lighter
+        # than the 0.75-grey interior gridlines, so the matrices looked
+        # unbounded. Colour is left at the default.
+        s.set_linewidth(1.8)
 
 
 def draw_loadings(ax, A, vlim):
@@ -174,7 +211,13 @@ def draw_loadings(ax, A, vlim):
     style(ax)
 
 
-fig = plt.figure(figsize=(15.5, 4.9))
+# 19.4 wide, not 15.5. At \linewidth the rendered HEIGHT is what the page sees,
+# and the figure this replaced was 19.44 x 4.17in (aspect 4.67), so it occupied
+# ~1.39in. At 15.5 x 4.9 (aspect 3.16) the same width renders ~2.05in tall, half
+# again as much page. Widening rather than shortening keeps every element at the
+# absolute size tuned here -- tile proportions, font sizes, label pads -- and
+# spends the extra room horizontally, where the 2x3 block has slack.
+fig = plt.figure(figsize=(19.4, 4.9))
 # Panel (a) holds the data and the true loadings; panel (b) the six fits. The
 # left ratio keeps the square 20x20 heatmap close to filling its box -- a wider
 # box only pads it with whitespace instead of enlarging it. The bottom margin
@@ -190,14 +233,15 @@ axa.grid(which="minor", color="0.75", linewidth=0.4)
 axa.tick_params(which="both", bottom=False, left=False,
                 labelbottom=False, labelleft=False)
 style(axa)
-axa.set_xlabel("$j$", fontsize=15, labelpad=2)
-axa.set_ylabel("$i$", fontsize=15, labelpad=2, rotation=0, va="center")
+axa.set_xlabel("$j$", fontsize=FS_AXIS, labelpad=9)
+axa.set_ylabel("$i$", fontsize=FS_AXIS, labelpad=15, rotation=0, va="center")
 cb_data = fig.colorbar(im, ax=axa, fraction=0.030, pad=0.06)
 # Colorbar labels go ABOVE the bar rather than beside it. matplotlib's default
 # runs them sideways up a vertical bar; set_label(rotation=0) turns them upright
 # but pushes them right, where they collide with the next panel or fall off the
 # canvas. A title sits upright and takes no horizontal room.
-cb_data.ax.set_title("$Y_{i,j}$", fontsize=15, pad=8)
+cb_data.ax.set_title("$Y_{i,j}$", fontsize=FS_AXIS, pad=16)
+cb_data.ax.tick_params(labelsize=FS_TICK)
 
 # One symmetric limit for every tile, including the truth, so all of them are on
 # a genuinely common scale rather than each normalized to itself.
@@ -208,7 +252,15 @@ tiles = []
 for i, (key, label, _) in enumerate(PANELS):
     ax = fig.add_subplot(grid[i // 3, i % 3])
     draw_loadings(ax, loadings[key], VLIM)
-    ax.set_title(label, fontsize=13, pad=5)
+    ax.set_title(label, fontsize=FS_TITLE, pad=5)
+    # Axes are labelled only on the outer edge, as in panel (a): rows are units
+    # i, columns are factors k, and repeating that on all six tiles would be
+    # noise. i on the left column, k under the MIDDLE tile of the bottom row so
+    # it reads as labelling the whole three-column block rather than one tile.
+    if i % 3 == 0:
+        ax.set_ylabel("$i$", fontsize=FS_AXIS, labelpad=13, rotation=0, va="center")
+    if i == 4:
+        ax.set_xlabel("$k$", fontsize=FS_AXIS, labelpad=6)
     tiles.append(ax)
 
 # One shared colorbar for panel (b), in the units of theta. Drawn before the
@@ -216,7 +268,8 @@ for i, (key, label, _) in enumerate(PANELS):
 # boxes and the truth tile is sized from one of them.
 cb_theta = fig.colorbar(ScalarMappable(norm=Normalize(-VLIM, VLIM), cmap=DIV),
                         ax=tiles, fraction=0.022, pad=0.02)
-cb_theta.ax.set_title(r"$\theta_{i,k}$", fontsize=15, pad=8)
+cb_theta.ax.set_title(r"$\theta_{i,k}$", fontsize=FS_AXIS, pad=11, x=1.35)
+cb_theta.ax.tick_params(labelsize=FS_TICK)
 
 # The truth tile takes its width and height from an ALREADY-PLACED (b) tile, so
 # it matches them exactly whatever the grid geometry, and is vertically centered
@@ -230,7 +283,15 @@ ymid = (tiles[0].get_position().y1 + tiles[3].get_position().y0) / 2
 axt = fig.add_axes([cb_data.ax.get_position().x1 + DATA_GAP,
                     ymid - th / 2, tw, th])
 draw_loadings(axt, Utrue, VLIM)
-axt.set_title("True factor matrix", fontsize=13, pad=5)
+axt.set_title("True factor matrix", fontsize=FS_TITLE, pad=5)
+# Same axes as the (b) tiles it is compared against: rows are units i, columns
+# are factors k.
+axt.set_ylabel("$i$", fontsize=FS_AXIS, labelpad=13, rotation=0, va="center")
+axt.set_xlabel("$k$", fontsize=FS_AXIS, labelpad=6)
+# Same axes as the (b) tiles it is compared against: rows are units i, columns
+# are factors k.
+axt.set_ylabel("$i$", fontsize=FS_AXIS, labelpad=13, rotation=0, va="center")
+axt.set_xlabel("$k$", fontsize=FS_AXIS, labelpad=6)
 
 # Panel labels and the divider sit in FIGURE coordinates, so the figure is saved
 # without bbox_inches="tight" -- tight cropping rescales those coordinates after
@@ -239,10 +300,10 @@ axt.set_title("True factor matrix", fontsize=13, pad=5)
 # either side.
 DIV = (axt.get_position().x1 + tpos.x0) / 2
 fig.add_artist(Line2D([DIV, DIV], [0.05, 0.97], color="black", linewidth=3))
-fig.text(0.015, 0.035, "(a)", fontsize=20, va="bottom", ha="left")
-fig.text(DIV + 0.012, 0.035, "(b)", fontsize=20, va="bottom", ha="left")
+fig.text(0.015, 0.035, "(a)", fontsize=FS_PANEL, va="bottom", ha="left")
+fig.text(DIV + 0.012, 0.035, "(b)", fontsize=FS_PANEL, va="bottom", ha="left")
 
-out = os.path.join(HERE, "factorsfig")
+out = os.path.join(HERE, "factorsfig" if DESIGN == "B" else "factorsfig_A")
 fig.savefig(out + ".pdf")
 fig.savefig(out + ".png", dpi=200)
 print("wrote", out + ".pdf")
