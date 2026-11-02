@@ -4,7 +4,7 @@
 #   julia --project=. analysis/covid/summarize_covid.jl
 #
 # Reads the per-run .jld files written by runcovid_heldout.jl and produces
-#   Table E.x   -- information gain over the D = 1 Poisson baseline, mean +/- 1.96 SE
+#   Table E.x   -- information gain over the D = 1 Poisson baseline, mean +/- 2 SE
 #                  across the train/test splits
 #   Table E.y   -- MCMC diagnostics (referee R1 2(d)) and computing performance (R1 2(b))
 #
@@ -269,9 +269,9 @@ function main()
             se_chain = length(ms) > 1 ? mean(std(fits[m]) for m in ms)/sqrt(length(allf)) : NaN
             @printf("%-30s %14.4f %14.4f +/- %.4f  (n=%d)\n",
                     lab, mean(mean(pc[m]) for m in ms), mean(allf),
-                    sqrt(se_split^2 + se_chain^2), length(ms))
+                    2 * sqrt(se_split^2 + se_chain^2), length(ms))
         end
-        println("+/- is ONE standard error of the mean gain -- not a 95% interval -- combining the")
+        println("+/- is TWO standard errors of the mean gain, combining the")
         println("spread across the n splits with the spread across the 4 chains within a split.")
         println("n is per row because an arm can be missing a split the baseline has; the gain is")
         println("always paired within a split before averaging.")

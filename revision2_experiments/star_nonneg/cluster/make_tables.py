@@ -33,20 +33,20 @@ only because of the pairing.
 
   --bold paired (default)  bold the best, plus any model whose paired 95%
                            interval against the best covers 0, i.e. genuinely
-                           indistinguishable given 100 replicates.
+                           indistinguishable given 250 replicates.
   --bold se                bold the best, plus any model whose unpaired
-                           mean +/- 1.96 SE interval overlaps the best's. This
+                           mean +/- 2 SE interval overlaps the best's. This
                            is what the submitted table effectively did; it is
                            more generous and ignores the pairing.
-  --tol T                  additionally bold anything within T nats of the best
-                           regardless of significance. DEFAULT 0.01, which is
-                           the chosen convention: with 100 paired replicates the
-                           test resolves differences far below what the table
-                           prints, so the strict rule would bold Poisson and
-                           MedPois at -2.29 while leaving NB's identical-looking
-                           -2.29 plain (paired gap 0.006 +/- 0.002). Bolding to
-                           0.01 nats keeps equal printed values typeset equally.
-                           Pass --tol 0 for the strict paired rule.
+  --tol T                  additionally bold anything within T nats of the
+                           best regardless of significance. DEFAULT 0 (off).
+                           It existed to stop equal-PRINTED values from being
+                           typeset differently, but Table 1 now prints the gap
+                           itself, so a reader sees a 0.009-nat shortfall
+                           whether or not it is bold. Leaving it on would put a
+                           visible arbitrary cut at the threshold: MedNB is
+                           -0.009 +/- 0.001 on NB data and -0.013 +/- 0.002 on
+                           Poisson data, and both intervals exclude zero.
 """
 import argparse
 import glob
@@ -66,6 +66,17 @@ OUT = os.path.join(HERE, "tables")
 # Anything not listed here has no home in the draft yet and is only written to
 # tables/; --no-draft skips the copy entirely.
 DRAFT = os.path.join(HERE, "..", "..", "..", "draft", "sections_revison2")
+
+# --design selects which campaign to read:
+#   A  results/     250 train/test splits of ONE fixed matrix per DGP
+#   B  results_b/   250 freshly drawn datasets (gen/make_datasets.R)
+# Only ONE of these goes in the paper, but both are always written to tables/
+# under a design-suffixed name so they can be compared before choosing. The
+# draft copy is overwritten by whichever --design is passed, so the paper
+# always carries exactly one Table 1.
+RESULTS_DIR = {"A": ("results", "results_diag", "results_cos"),
+               "B": ("results_b", "results_b_diag", "results_b_cos")}
+
 DRAFT_MAP = {
     "inforate.tex":           "6_3_table.tex",
     "diagnostics.tex":        "6_3_table_computation.tex",   # --diag-layout tall
@@ -128,42 +139,76 @@ def bold_set(sub, rule, tol):
             continue
         if rule == "paired":
             d = (sub[m] - sub[best]).dropna()
-            half = 1.96 * d.std(ddof=1) / np.sqrt(len(d))
+            half = 2.0 * d.std(ddof=1) / np.sqrt(len(d))
             if abs(d.mean()) <= half:           # interval covers 0
                 keep.add(m)
         else:                                   # unpaired interval overlap
             n_m, n_b = sub[m].count(), sub[best].count()
-            h_m = 1.96 * sub[m].std(ddof=1) / np.sqrt(n_m)
-            h_b = 1.96 * sub[best].std(ddof=1) / np.sqrt(n_b)
+            h_m = 2.0 * sub[m].std(ddof=1) / np.sqrt(n_m)
+            h_b = 2.0 * sub[best].std(ddof=1) / np.sqrt(n_b)
             if means[m] + h_m >= means[best] - h_b:
                 keep.add(m)
     return keep
 
 
 def inforate_table(df, rule, tol):
+    """Table 1: information gain relative to the BEST model in each column.
+
+    Why IG-vs-best rather than IR with a marginal SE. Every model sees the same
+    250 datasets and the same masks, so the across-dataset spread (+/-0.010 to
+    +/-0.041 nats) is dominated by dataset difficulty, which is COMMON to all
+    models and cancels in a comparison. Printing that marginal SE next to a
+    paired bolding rule let cells whose intervals overlapped be typeset
+    differently -- on GC, MedPois 0.987 +/- 0.012 and STAR-NN 1.004 +/- 0.012
+    overlap, yet their paired gap is 0.017 +/- 0.004 and plainly separated.
+    Reporting the paired difference makes the printed interval the one the
+    bolding actually uses, so the two can no longer disagree.
+
+    IG = IR_best - IR_model, following the definition in Section 6.1, so values
+    are <= 0 and higher is better. The final row carries the best model's
+    absolute IR with its marginal SE, which the IG view would otherwise lose.
+    """
     piv = df.pivot_table(index=["dataset", "seed"], columns="model",
                          values="inforate")
-    bolds, cells = {}, {}
-    for ds, _ in DATASETS:
-        sub = piv.loc[ds]
-        bolds[ds] = bold_set(sub, rule, tol)
-        for key, _ in MODELS:
-            v = sub[key]
-            cells[(ds, key)] = (v.mean(), 1.96 * v.std(ddof=1) / np.sqrt(v.count()))
 
     L = [r"\begin{tabular}{lcccc}", r"\toprule",
-         r"info rate ($\downarrow$)~\cref{eq:inforate} & "
+         r"IG vs.\ best ($\uparrow$) & "
          + " & ".join(h for _, h in DATASETS) + r" \\", r"\midrule"]
     width = max(len(lbl) for _, lbl in MODELS)
     for key, lbl in MODELS:
         row = []
         for ds, _ in DATASETS:
-            mu, se = cells[(ds, key)]
-            # negate: cells hold mean log density, the paper reports IR = -that.
-            # se is a half-width and so is unchanged by the sign flip.
-            s = f"{-mu:.2f} $\\pm$ {se:.2f}"
-            row.append(r"\textbf{" + s + "}" if key in bolds[ds] else s)
+            sub = piv.loc[ds]
+            best = sub.mean().idxmax()
+            d = (sub[key] - sub[best]).dropna()
+            ig, n = d.mean(), len(d)
+            hw = 2.0 * d.std(ddof=1) / np.sqrt(n) if n > 1 else 0.0
+            if key == best:
+                row.append(r"$\boldsymbol{0.000}$")
+                continue
+            # -0.0000 must not print as "-0.000"
+            if abs(ig) < 5e-4:
+                ig = 0.0
+            bold = (tol > 0 and abs(ig) <= tol) or abs(ig) <= hw
+            # Suppress "+/- 0.000". A paired SE below half a millinat carries no
+            # information at the printed precision, and showing it next to the
+            # reference cell's bare 0.000 made two equivalent zeros look like
+            # different kinds of quantity.
+            body = (f"{ig:.3f}" if f"{hw:.3f}" == "0.000"
+                    else f"{ig:.3f} \\pm {hw:.3f}")
+            row.append((r"$\boldsymbol{" + body + "}$") if bold else f"${body}$")
         L.append(f"{lbl:<{width}} & " + " & ".join(row) + r" \\")
+
+    # absolute scale, which IG-vs-best alone would hide
+    L.append(r"\midrule")
+    ref = []
+    for ds, _ in DATASETS:
+        sub = piv.loc[ds]
+        best = sub.mean().idxmax()
+        v = sub[best]
+        hw = 2.0 * v.std(ddof=1) / np.sqrt(v.count())
+        ref.append(f"${-v.mean():.3f} \\pm {hw:.3f}$")
+    L.append(r"\emph{best model IR} ($\downarrow$) & " + " & ".join(ref) + r" \\")
     L += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(L)
 
@@ -203,13 +248,13 @@ def diagnostics_wide(diag, base):
                ["{:.0f}", "{:.0f}", "{:.3f}"],
                [lambda g: g.essmu_bulk_med.mean(),
                 lambda g: g.essmu_tail_med.mean(),
-                lambda g: g.rhatmu_rank_max.max()])
+                lambda g: g.rhatmu_rank_max.mean()])
     ll = block([r"ESS$_{\mathrm{bulk}}$", r"ESS$_{\mathrm{tail}}$",
                 r"$\widehat{R}_{\max}$"],
                ["{:.0f}", "{:.0f}", "{:.3f}"],
                [lambda g: g.essll_bulk.mean(),
                 lambda g: g.essll_tail.mean(),
-                lambda g: g.rhatll_rank.max()])
+                lambda g: g.rhatll_rank.mean()])
 
     T = [r"\begin{tabular}{l" + "r" * len(DATASETS) + "}", r"\toprule",
          "model & " + " & ".join(short[d] for d, _ in DATASETS) + r" \\",
@@ -230,26 +275,46 @@ def diagnostics_table(diag, base):
     section rows, so the appendix carries a single float rather than four."""
     m = diag.merge(base[["dataset", "model", "seed", "time_s"]],
                    on=["dataset", "model", "seed"])
-    out = [r"\begin{tabular}{lrrrrrrr}", r"\toprule",
-           r" & \multicolumn{3}{c}{fitted mean $\mu_{ij}$} & "
-           r"\multicolumn{3}{c}{heldout log-density $\ell$} & \\",
-           r"\cmidrule(lr){2-4}\cmidrule(lr){5-7}",
+    # Diagnostics are reported on the fitted means mu_ij only. The heldout
+    # log-density columns were dropped: ell is a posterior mean of LOG densities
+    # while the information rate is a log of posterior MEAN densities, so its ESS
+    # never governed the precision of the reported quantity, and carrying a second
+    # functional invited exactly that confusion.
+    # ESS/s is named ESS_bulk/s and sits INSIDE the mu_ij rule. Unqualified "ESS/s"
+    # did not say which of the two ESS columns it divided, and placing it outside the
+    # \cmidrule read as though it were not a mu_ij quantity at all. s/1k iter stays
+    # outside, being a cost rather than a property of mu_ij.
+    out = [r"\begin{tabular}{lrrrrr}", r"\toprule",
+           r" & \multicolumn{4}{c}{fitted mean $\mu_{ij}$} & \\",
+           r"\cmidrule(lr){2-5}",
+           # \widehat{R} is centred over its r-column: the numbers below it are
+           # all 1.0xx and right-aligning the header leaves it visibly off-centre.
            r"model & ESS$_{\mathrm{bulk}}$ & ESS$_{\mathrm{tail}}$ & "
-           r"$\widehat{R}_{\max}$ & ESS$_{\mathrm{bulk}}$ & "
-           r"ESS$_{\mathrm{tail}}$ & $\widehat{R}_{\max}$ & s/1k iter \\"]
+           r"\multicolumn{1}{c}{$\widehat{R}$} & ESS$_{\mathrm{bulk}}$/s & s/1k iter \\"]
     for n, (ds, head) in enumerate(DATASETS):
         s = m[m.dataset == ds]
         out.append(r"\midrule" if n == 0 else r"\midrule")
-        out.append(r"\multicolumn{8}{l}{\emph{data generating process: "
+        out.append(r"\multicolumn{6}{l}{\emph{data generating process: "
                    + head + r"}} \\")
         out.append(r"\addlinespace[2pt]")
         for key, lbl in MODELS:
             g = s[s.model == key]
+            # R-hat is a MEAN over datasets of each fit's worst entry. Taking a
+            # max at both levels (as before) is an extreme value over
+            # 250 x 400 = 100,000 R-hats: it only grows with more datasets, and
+            # one pathological fit set the whole column (Poisson on NB data read
+            # 1.534 while its median was 1.007). The mean is stable in the number
+            # of datasets and reads as "the worst-mixing entry of a typical fit".
+            #
+            # ESS/s is a RATIO OF MEANS, not a mean of per-fit ratios, so that it
+            # agrees with the ESS and s/1k columns a reader will divide. The two
+            # differ materially where cost varies across datasets -- MedPois
+            # infers D, giving 119 by mean-of-ratios against 73 by ratio-of-means.
             out.append(
                 f"{lbl} & {g.essmu_bulk_med.mean():.0f} & "
-                f"{g.essmu_tail_med.mean():.0f} & {g.rhatmu_rank_max.max():.3f} & "
-                f"{g.essll_bulk.mean():.0f} & {g.essll_tail.mean():.0f} & "
-                f"{g.rhatll_rank.max():.3f} & {(g.time_s / 40).mean():.2f}" + r" \\")
+                f"{g.essmu_tail_med.mean():.0f} & {g.rhatmu_rank_max.mean():.3f} & "
+                f"{g.essmu_bulk_med.mean() / g.time_s.mean():.0f} & "
+                f"{(g.time_s / 40).mean():.2f}" + r" \\")
     out += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(out)
 
@@ -272,7 +337,10 @@ def recovery_table(cos):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bold", choices=["paired", "se"], default="paired")
-    ap.add_argument("--tol", type=float, default=0.01)
+    ap.add_argument("--tol", type=float, default=0.0)
+    ap.add_argument("--design", choices=["A", "B"], default="A",
+                    help="A: results/ (splits of one matrix). "
+                         "B: results_b/ (fresh dataset per seed).")
     ap.add_argument("--no-draft", action="store_true",
                     help="write only to tables/, do not copy into the draft")
     ap.add_argument("--diag-layout", choices=["wide", "tall"], default="wide",
@@ -282,14 +350,16 @@ def main():
     a = ap.parse_args()
 
     os.makedirs(OUT, exist_ok=True)
-    base = load("results")
-    nrep = check_complete(base, "results")
-    print(f"{len(base)} cells, {nrep} replicates per (dataset, model); "
-          f"bold rule = {a.bold}, tol = {a.tol}", file=sys.stderr)
+    res, res_diag, res_cos = RESULTS_DIR[a.design]
+    base = load(res)
+    nrep = check_complete(base, res)
+    print(f"[design {a.design}] {len(base)} cells from {res}/, {nrep} replicates "
+          f"per (dataset, model); bold rule = {a.bold}, tol = {a.tol}",
+          file=sys.stderr)
 
     tables = {"inforate.tex": inforate_table(base, a.bold, a.tol)}
-    for sub, fn, key in [("results_diag", diagnostics_table, "diagnostics.tex"),
-                         ("results_cos", recovery_table, "recovery.tex")]:
+    for sub, fn, key in [(res_diag, diagnostics_table, "diagnostics.tex"),
+                         (res_cos, recovery_table, "recovery.tex")]:
         if glob.glob(os.path.join(HERE, sub, "*.csv")):
             d = load(sub)
             check_complete(d, sub)
@@ -309,9 +379,11 @@ def main():
         sys.exit(f"draft dir not found: {draft} (pass --no-draft to skip)")
 
     for name, body in tables.items():
-        with open(os.path.join(OUT, name), "w") as fh:
+        stem, ext = os.path.splitext(name)
+        local = f"{stem}_{a.design}{ext}"          # e.g. inforate_A.tex
+        with open(os.path.join(OUT, local), "w") as fh:
             fh.write(body + "\n")
-        print(f"\n%%%%%%%% tables/{name} %%%%%%%%\n{body}")
+        print(f"\n%%%%%%%% tables/{local} %%%%%%%%\n{body}")
 
         if a.no_draft:
             continue

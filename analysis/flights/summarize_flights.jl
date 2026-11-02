@@ -1,7 +1,7 @@
 # Section 7.1 results table: information gain, MCMC diagnostics, and computing performance.
 #
 # Reads the per-run .jld files written by runflights_heldout.jl and produces
-#   Table 2      -- information gain over the D=1 Poisson baseline, mean +/- 1.96 SE
+#   Table 2      -- information gain over the D=1 Poisson baseline, mean +/- 2 SE
 #                   across the five train/test splits (referee R1 1(a) asked for the
 #                   convention to be stated; it is the SE over splits)
 #   Table 2b     -- computing performance (referee R1 2(b)): wall-clock, ESS, ESS/s,
@@ -62,9 +62,19 @@ function loglik_matrix(D, t, g, mask)
 end
 
 # (draws, chains, routes) array of mu_k
+#
+# MedNB's identified route mean is r_k (1 - p_k) / p_k, NOT r_k. This file used to take
+# r_R directly, which understates mixing badly: r and p trade off along a ridge, so r alone
+# wanders while the mean it determines is well behaved. On the Aug campaign that reported a
+# median ESS of 56 (D inferred) and 141 (D = 9) against ~1300 for MedPois. Same correction
+# the Section 6.3 diagnostics needed -- the NB family needs r(1-p)/p, not U*V.
 function mu_array(D, t, g, mask)
-    key = t == 5 ? "r_R" : "U_R"     # MedNB stores the NB size as r_R, not U_R
-    per = [reduce(hcat, [s[key] for s in loadrun(D, t, g, mask, c)["samples"]])' for c in CHAINS]
+    per = [begin
+               S = loadrun(D, t, g, mask, c)["samples"]
+               cols = t == 5 ? [s["r_R"] .* (1 .- s["p_R"]) ./ s["p_R"] for s in S] :
+                               [s["U_R"] for s in S]
+               reduce(hcat, cols)'
+           end for c in CHAINS]
     S, R = size(per[1])
     A = Array{Float64}(undef, S, length(CHAINS), R)
     for (ci, M) in enumerate(per); A[:, ci, :] = M; end
@@ -88,8 +98,8 @@ function summarize()
     # ---------------- Table 2: information gain ----------------
     println("\n" * "="^100)
     println("TABLE 2 -- information gain over the D=1 Poisson baseline (higher is better)")
-    println("mean +/- 1.96 SE across the five train/test splits\n")
-    @printf("%-28s %10s %10s %10s\n", "model", "IG", "1.96*SE", "info rate")
+    println("mean +/- 2 SE across the five train/test splits\n")
+    @printf("%-28s %10s %10s %10s\n", "model", "IG", "2*SE", "info rate")
     base = Dict(k => Dict(m => inforate_pooled(v..., m) for m in MASKS) for (k, v) in BASELINES)
     results = Dict{String,Any}()
     for (D, t, g, lab, fam) in CONFIGS
@@ -97,7 +107,7 @@ function summarize()
         irs = [inforate_pooled(D, t, g, m) for m in MASKS]
         se = std(igs) / sqrt(length(igs))
         results[lab] = (ig = mean(igs), se = se)
-        @printf("%-28s %10.4f %10.4f %10.4f\n", lab, mean(igs), 1.96 * se, mean(irs))
+        @printf("%-28s %10.4f %10.4f %10.4f\n", lab, mean(igs), 2 * se, mean(irs))
     end
     for (fam, key) in BASELINES
         @printf("%-28s %10.4f %10s %10.4f\n",
