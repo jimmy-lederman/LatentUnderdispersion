@@ -41,9 +41,14 @@ njobs   = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 1
 # optional 3rd arg selects the campaign: "A" -> results/, "B" -> results_b/
 const DESIGN  = length(ARGS) >= 3 ? ARGS[3] : "A"
 @assert DESIGN in ("A", "B")
+
+# Sweep output lives under output/, with every other run output -- not beside this
+# script. SWEEPDIR overrides.
+const SWEEP = get(ENV, "SWEEPDIR",
+    abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model")))
 const RESROOT = DESIGN == "A" ? "results" : "results_b"
-const SAMPDIR = joinpath(@__DIR__, RESROOT, "samples")
-const OUTDIR  = joinpath(@__DIR__, DESIGN == "A" ? "results_diag" : "results_b_diag")
+const SAMPDIR = joinpath(SWEEP, RESROOT, "samples")
+const OUTDIR  = joinpath(SWEEP, DESIGN == "A" ? "results_diag" : "results_b_diag")
 mkpath(OUTDIR)
 
 # Models whose identified mean is NOT U*V. For the negative-binomial family

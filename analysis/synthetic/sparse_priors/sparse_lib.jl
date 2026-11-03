@@ -19,6 +19,10 @@ import MCMCDiagnosticTools as MCD      # qualified: mcmc_stuff.jl defines its ow
 using CSV, DataFrames, Random, Statistics, LinearAlgebra, Printf, Combinatorics
 
 const HERE = @__DIR__
+# Grid output lives under output/, with every other run output. SWEEPDIR overrides.
+const SWEEP = get(ENV, "SWEEPDIR",
+    abspath(joinpath(@__DIR__, "..", "..", "..", "output", "synthetic", "sparse_priors")))
+
 DATA = Dict(
   "SparseCMP" => (joinpath(HERE, "data/SparseCMPfactor.csv"), joinpath(HERE, "data/SparseCMPU_NK.csv")),
   "SparsePois"=> (joinpath(HERE, "data/SparsePoisfactor.csv"), joinpath(HERE, "data/SparsePoisU_NK.csv")),
@@ -55,7 +59,7 @@ function build(mname, ac, N, M, K)
     else error("unknown model $mname") end
 end
 
-function run_one(ds, mname, ac, seed; NS=5000, NB=5000, NC=4, outdir=joinpath(HERE, "results_b"))
+function run_one(ds, mname, ac, seed; NS=5000, NB=5000, NC=4, outdir=joinpath(SWEEP, "results_b"))
     yfile, ufile, perseed = datafiles(ds, seed)
     Y = readm(yfile); N, M = size(Y); K = 3
     raw = readm(ufile)

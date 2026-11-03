@@ -32,7 +32,7 @@ for cell in ORDER[task_id:njobs:TOTAL]
     seed = idx % NSEEDS_T + 1
     m = MODELS[(idx ÷ NSEEDS_T) % 8 + 1]
     ds = DATASETS[idx ÷ (NSEEDS_T * 8) + 1]
-    out = joinpath(@__DIR__, "results_b", "$(ds)_$(m)_$(seed).csv")
+    out = joinpath(SWEEP, "results_b", "$(ds)_$(m)_$(seed).csv")
     if isfile(out) && filesize(out) > 0
         println("skip $ds $m $seed (done)")
         continue

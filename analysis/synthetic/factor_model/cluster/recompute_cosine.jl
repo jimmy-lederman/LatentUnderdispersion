@@ -53,12 +53,17 @@ njobs   = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 1
 # takes the seed as well.
 const DESIGN  = length(ARGS) >= 3 ? ARGS[3] : "A"
 @assert DESIGN in ("A", "B")
+
+# Sweep output lives under output/, with every other run output -- not beside this
+# script. SWEEPDIR overrides.
+const SWEEP = get(ENV, "SWEEPDIR",
+    abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model")))
 const RESROOT = DESIGN == "A" ? "results" : "results_b"
-const SAMPDIR = joinpath(@__DIR__, RESROOT, "samples")
-const OUTDIR  = joinpath(@__DIR__, DESIGN == "A" ? "results_cos" : "results_b_cos")
+const SAMPDIR = joinpath(SWEEP, RESROOT, "samples")
+const OUTDIR  = joinpath(SWEEP, DESIGN == "A" ? "results_cos" : "results_b_cos")
 const DATADIR = DESIGN == "A" ?
     joinpath(@__DIR__, "../../../../revison_experiments/factorexperiment/data") :
-    joinpath(@__DIR__, "../gen/data")
+    joinpath(SWEEP, "gen_data")
 const TRUTH = Dict("CMP" => "CMPU_NK2.csv", "GC" => "GCU_NK.csv",
                    "Poisson" => "PoisU_NK.csv", "NB" => "NBU_NK.csv")
 mkpath(OUTDIR)

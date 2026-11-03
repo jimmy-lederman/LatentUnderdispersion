@@ -7,9 +7,9 @@ Keynote version.
              of three, including the STAR-NN variant added in revision 2
 
 Everything derives from run output, so the figure cannot drift from the tables:
-  data   analysis/synthetic/factor_model/gen/data/CMP_Y_<seed>.csv        (design B)
-  truth  analysis/synthetic/factor_model/gen/data/CMP_U_NK_<seed>.csv     (design B)
-  fits   analysis/synthetic/factor_model/cluster/figsamples_b/CMP_<model>_<seed>_samples.jld
+  data   output/synthetic/factor_model/gen_data/CMP_Y_<seed>.csv        (design B)
+  truth  output/synthetic/factor_model/gen_data/CMP_U_NK_<seed>.csv     (design B)
+  fits   output/synthetic/factor_model/figsamples_b/CMP_<model>_<seed>_samples.jld
 
 Usage: python3 make_factorfig.py [seed] [A|B]   (default: seed 1, design B)
 
@@ -88,11 +88,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # the figure defaults to B; pass "A" only to reproduce the submitted version.
 if DESIGN == "A":
     DATADIR = os.path.join(HERE, "../../../../revison_experiments/factorexperiment/data")
-    SAMPDIR = os.path.join(HERE, "../cluster/figsamples")
+    SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/figsamples")
     DATAFILE, TRUTHFILE = f"{DATASET}factor.csv", f"{DATASET}U_NK2.csv"
 else:
-    DATADIR = os.path.join(HERE, "../gen/data")
-    SAMPDIR = os.path.join(HERE, "../cluster/figsamples_b")
+    DATADIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/gen_data")
+    SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/figsamples_b")
     DATAFILE, TRUTHFILE = f"{DATASET}_Y_{SEED}.csv", f"{DATASET}_U_NK_{SEED}.csv"
 
 # Panel (b), filled row-major into 2x3. Each COLUMN pairs a model with its

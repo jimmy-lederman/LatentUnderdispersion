@@ -21,7 +21,11 @@ task_id = parse(Int, ARGS[1])
 njobs   = parse(Int, ARGS[2])
 
 const DSETS   = split(get(ENV, "DS", "SparsePois,SparsePoisHi"), ",")
-const OUTDIR  = joinpath(@__DIR__, get(ENV, "OUTDIR", "results_b"))
+
+# Grid output lives under output/, with every other run output. SWEEPDIR overrides.
+const SWEEP = get(ENV, "SWEEPDIR",
+    abspath(joinpath(@__DIR__, "..", "..", "..", "output", "synthetic", "sparse_priors")))
+const OUTDIR  = joinpath(SWEEP, get(ENV, "OUTDIR", "results_b"))
 const NS      = parse(Int, get(ENV, "NS", "5000"))
 const NB      = parse(Int, get(ENV, "NB", "5000"))
 const NC      = parse(Int, get(ENV, "NC", "4"))

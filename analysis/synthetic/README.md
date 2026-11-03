@@ -47,11 +47,20 @@ A cluster campaign with its own SLURM array, task driver and recomputation passe
 
 | path | what |
 |---|---|
-| `gen/make_datasets.R` | data generation for the four processes (writes `gen/data/`, 3000 CSVs, not tracked) |
-| `cluster/run_task.jl`, `cluster/submit_array*.sbatch` | the sweep |
-| `cluster/recompute_diag.jl`, `cluster/recompute_cosine.jl` | the diagnostic and factor-recovery passes |
+| `gen/make_datasets.R` | generates the four data-generating processes |
+| `cluster/cell_lib.jl` | the shared fit library every cell runs through |
+| `cluster/run_task_b.jl` + `submit_array_b.sbatch` | the 3200-cell sweep |
+| `cluster/recompute_diag.jl` + `submit_diag_b.sbatch` | the bulk/tail ESS and rank-normalized Rhat pass |
+| `cluster/recompute_cosine.jl` + `submit_cos_b.sbatch` | the factor-recovery pass |
 | `cluster/make_tables.py` | Table 1, Table D.1, the recovery table |
+| `cluster/results_b{,_diag,_cos}.csv` | the three sweeps, packed |
 | `figures/make_factorfig.py` | the Section 6.3 figure |
+| `cluster/setup_cluster.sh` | one-time cluster setup |
+
+That is the whole of it. The campaign ran in two designs; **design B is what the paper
+reports** and the only one kept here. Design A is the submitted revision-1 sweep — its
+driver scripts are in `tests/factor_model/`, and its per-cell results are not in this tree,
+so `make_tables.py --design A` works only against an archive that still has them.
 
 The per-cell results of the reported design-B sweeps ship packed as
 `cluster/results_b{,_diag,_cos}.csv`, so the tables regenerate from a clone without touching

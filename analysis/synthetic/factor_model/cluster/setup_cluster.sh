@@ -22,12 +22,12 @@ julia --project=. -e 'import Pkg; Pkg.instantiate(); Pkg.precompile()'
 echo ""
 echo "=== 3. Create directories ==="
 mkdir -p analysis/synthetic/factor_model/cluster/logs
-mkdir -p analysis/synthetic/factor_model/cluster/results
+mkdir -p output/synthetic/factor_model/results_b
 
 echo ""
 echo "=== 4. Smoke test one cell (small budget) ==="
 cd analysis/synthetic/factor_model/cluster
 julia --project=../../../.. run_cell.jl CMP starnnf_sqrt 999 100 500 5 2
-rm -f results/CMP_starnnf_sqrt_999.csv
+rm -f output/synthetic/factor_model/results_b/CMP_starnnf_sqrt_999.csv
 echo ""
 echo "Setup complete. Submit with: sbatch submit_array.sbatch"

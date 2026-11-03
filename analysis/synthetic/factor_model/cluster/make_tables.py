@@ -57,7 +57,15 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "tables")
+# The exploded per-cell sweeps live under output/, with every other run output. The PACKED
+# one-file-per-sweep CSVs stay here beside the script, because those are what the
+# repository ships and what a clone without the sweeps reads. SWEEPDIR overrides.
+SWEEP = os.environ.get("SWEEPDIR", os.path.join(
+    HERE, "..", "..", "..", "..", "output", "synthetic", "factor_model"))
+# Working copies of each tabular. The ones that matter are installed into draft/tables/
+# below; these go under output/ so the script directory holds only code and the packed
+# results the repository ships.
+OUT = os.path.join(SWEEP, "tables")
 
 # Tables are written to tables/ (build output) and ALSO copied straight into the
 # draft, so the paper cannot drift from the runs. The draft files are pure
@@ -74,6 +82,9 @@ DRAFT = os.path.join(HERE, "..", "..", "..", "..", "draft", "tables")
 # under a design-suffixed name so they can be compared before choosing. The
 # draft copy is overwritten by whichever --design is passed, so the paper
 # always carries exactly one Table 1.
+# Design A is the submitted (revision-1) sweep. Its driver scripts and its per-cell results
+# are not in this tree -- only design B is, which is what the paper reports -- so --design A
+# works solely if you point SWEEPDIR at an archive that still has the A sweeps.
 RESULTS_DIR = {"A": ("results", "results_diag", "results_cos"),
                "B": ("results_b", "results_b_diag", "results_b_cos")}
 
@@ -110,7 +121,7 @@ MODELS = [("poisson", "Poisson"),
 
 
 def load(subdir):
-    files = glob.glob(os.path.join(HERE, subdir, "*.csv"))
+    files = glob.glob(os.path.join(SWEEP, subdir, "*.csv"))
     if files:
         return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
     # Packed form. A sweep is 8000 one-row CSVs and the three design-B sweeps together are
@@ -371,7 +382,7 @@ def main():
     tables = {"inforate.tex": inforate_table(base, a.bold, a.tol)}
     for sub, fn, key in [(res_diag, diagnostics_table, "diagnostics.tex"),
                          (res_cos, recovery_table, "recovery.tex")]:
-        if glob.glob(os.path.join(HERE, sub, "*.csv")) or os.path.isfile(os.path.join(HERE, sub + ".csv")):
+        if glob.glob(os.path.join(SWEEP, sub, "*.csv")) or os.path.isfile(os.path.join(HERE, sub + ".csv")):
             d = load(sub)
             check_complete(d, sub)
             if key == "diagnostics.tex":

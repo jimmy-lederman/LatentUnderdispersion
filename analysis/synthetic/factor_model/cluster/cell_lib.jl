@@ -28,6 +28,11 @@ using CSV, DataFrames
 using Combinatorics
 using Random
 using Statistics
+# Sweep output lives under output/, with every other run output -- not beside this
+# script. SWEEPDIR overrides.
+const SWEEP = get(ENV, "SWEEPDIR",
+    abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model")))
+
 using Printf
 
 const K = 3
@@ -56,7 +61,7 @@ function run_one(dataset::String, mname::String, seed::Int;
                           "Poisson" => "PoisU_NK.csv", "NB" => "NBU_NK.csv")
         resroot = "results"
     else
-        datadir = joinpath(@__DIR__, "../gen/data")
+        datadir = joinpath(SWEEP, "gen_data")
         datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
         truthfiles = Dict(d => "$(d)_U_NK_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
         resroot = "results_b"
@@ -150,7 +155,7 @@ function run_one(dataset::String, mname::String, seed::Int;
 
     # save posterior samples (Float32, chain-major: global index (ch-1)*NSAMPLES+s)
     # so metrics can be recomputed later without refitting. ~2-4 MB/cell.
-    sampdir = joinpath(@__DIR__, resroot, "samples")
+    sampdir = joinpath(SWEEP, resroot, "samples")
     mkpath(sampdir)
     U_save = zeros(Float32, NCHAINS * NSAMPLES, N, K)
     V_save = zeros(Float32, NCHAINS * NSAMPLES, K, M)
@@ -173,7 +178,7 @@ function run_one(dataset::String, mname::String, seed::Int;
     end
     JLD.save(joinpath(sampdir, "$(dataset)_$(mname)_$(seed)_samples.jld"), sampdict, compress=true)
 
-    outdir = joinpath(@__DIR__, resroot)
+    outdir = joinpath(SWEEP, resroot)
     mkpath(outdir)
     open(joinpath(outdir, "$(dataset)_$(mname)_$(seed).csv"), "w") do io
         println(io, "dataset,model,seed,inforate,essmu_med,essmu_min,rhatmu_med,rhatmu_max,essll,rhatll,cosine_to_truth,time_s,iters_per_chain")

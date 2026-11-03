@@ -40,6 +40,10 @@ import glob, os, re, sys
 import pandas as pd
 
 HERE = __file__.rsplit("/", 1)[0]
+# Exploded per-cell grids live under output/, with every other run output; the PACKED
+# one-file-per-grid CSVs stay here beside the script, because those are what ships.
+SWEEP = os.environ.get("SWEEPDIR",
+                       f"{HERE}/../../../output/synthetic/sparse_priors")
 DRAFT = f"{HERE}/../../../draft/tables/sparse_prior.tex"
 
 MODELS = [
@@ -61,7 +65,7 @@ def load():
     dirs = ["results_b", "results_b_a1_closedform"] if CLOSED_FORM_A1 else ["results_b"]
     rows = []
     for d in dirs + (["results_b_a1_closedform"] if not CLOSED_FORM_A1 else []):
-        files = glob.glob(f"{HERE}/{d}/*.csv")
+        files = glob.glob(f"{SWEEP}/{d}/*.csv")
         if files:
             for f in files:
                 m = re.match(r"(SparsePois|SparsePoisHi)_(.+)_([0-9.]+)_(\d+)$", f.split("/")[-1][:-4])
@@ -81,7 +85,7 @@ def load():
             x["ds"], x["m"], x["src"] = x["dataset"], x["model"], d
             rows.append(x)
     if not rows:
-        sys.exit(f"no result CSVs under {HERE}/")
+        sys.exit(f"no result CSVs under {SWEEP}/ or packed beside {HERE}/")
     return pd.concat(rows)
 
 
