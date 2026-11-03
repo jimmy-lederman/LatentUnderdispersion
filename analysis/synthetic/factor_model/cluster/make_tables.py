@@ -5,13 +5,11 @@ output. Nothing is transcribed by hand, so the paper cannot drift from the runs.
 Inputs (per-cell CSVs, one row each, 3200 cells = 4 datasets x 8 models x 100 seeds):
   results/       info rate, timing, and the sweep's own ESS/Rhat   (run_task.jl)
   results_diag/  bulk/tail ESS and rank-normalized Rhat            (recompute_diag.jl)
-  results_cos/   factor recovery under both invariance groups      (recompute_cosine.jl)
 
 Outputs (tabular environments only -- wrap \\caption/\\label yourself):
   tables/inforate.tex     Table 1
   tables/diagnostics_mu.tex, _loglik.tex, _timing.tex   Appendix D (wide layout)
   tables/diagnostics.tex  Appendix D, single stacked table (--diag-layout tall)
-  tables/recovery.tex     factor recovery, permutation vs rotation alignment
 
 Usage:  python3 make_tables.py [--bold {paired,se}] [--tol T]
 
@@ -85,8 +83,8 @@ DRAFT = os.path.join(HERE, "..", "..", "..", "..", "draft", "tables")
 # Design A is the submitted (revision-1) sweep. Its driver scripts and its per-cell results
 # are not in this tree -- only design B is, which is what the paper reports -- so --design A
 # works solely if you point SWEEPDIR at an archive that still has the A sweeps.
-RESULTS_DIR = {"A": ("results", "results_diag", "results_cos"),
-               "B": ("results_b", "results_b_diag", "results_b_cos")}
+RESULTS_DIR = {"A": ("results", "results_diag"),
+               "B": ("results_b", "results_b_diag")}
 
 # Every table in the paper lives in draft/tables/, one file per table, holding the tabular
 # environment and nothing else -- the float, caption and label stay in the section that
@@ -97,7 +95,6 @@ DRAFT_MAP = {
     "diagnostics_mu.tex":     "factor_diagnostics_mu.tex",   # --diag-layout wide
     "diagnostics_loglik.tex": "factor_diagnostics_loglik.tex",
     "diagnostics_timing.tex": "factor_diagnostics_timing.tex",
-    "recovery.tex":           "factor_recovery.tex",
 }
 
 # columns ordered by dispersion, matching the submitted Table 1
@@ -341,21 +338,6 @@ def diagnostics_table(diag, base):
     return "\n".join(out)
 
 
-def recovery_table(cos):
-    L = [r"\begin{tabular}{lcccc}", r"\toprule",
-         r"cosine to truth ($\uparrow$) & "
-         + " & ".join(h for _, h in DATASETS) + r" \\",
-         r"\midrule"]
-    for key, lbl in MODELS:
-        row = []
-        for ds, _ in DATASETS:
-            g = cos[(cos.dataset == ds) & (cos.model == key)]
-            row.append(f"{g.cos_perm.mean():.2f} / {g.cos_proc.mean():.2f}")
-        L.append(f"{lbl} & " + " & ".join(row) + r" \\")
-    L += [r"\bottomrule", r"\end{tabular}"]
-    return "\n".join(L)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bold", choices=["paired", "se"], default="paired")
@@ -372,7 +354,7 @@ def main():
     a = ap.parse_args()
 
     os.makedirs(OUT, exist_ok=True)
-    res, res_diag, res_cos = RESULTS_DIR[a.design]
+    res, res_diag = RESULTS_DIR[a.design]
     base = load(res)
     nrep = check_complete(base, res)
     print(f"[design {a.design}] {len(base)} cells from {res}/, {nrep} replicates "
@@ -380,8 +362,7 @@ def main():
           file=sys.stderr)
 
     tables = {"inforate.tex": inforate_table(base, a.bold, a.tol)}
-    for sub, fn, key in [(res_diag, diagnostics_table, "diagnostics.tex"),
-                         (res_cos, recovery_table, "recovery.tex")]:
+    for sub, fn, key in [(res_diag, diagnostics_table, "diagnostics.tex")]:
         if glob.glob(os.path.join(SWEEP, sub, "*.csv")) or os.path.isfile(os.path.join(HERE, sub + ".csv")):
             d = load(sub)
             check_complete(d, sub)

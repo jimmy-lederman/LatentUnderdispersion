@@ -46,7 +46,6 @@ Both drivers run locally in one process; they do not need the cluster.
 | `table:infofactor` (Table 1) | **generated** → `tables/factor_inforate.tex` | `make_tables.py --design B` |
 | `fig:factordata` (`figures/factorsfig.pdf`) | **generated** | `analysis/synthetic/factor_model/figures/make_factorfig.py` |
 | `table:factoress` (Table D.1) | **generated** → `tables/factor_diagnostics.tex` | `make_tables.py --design B --diag-layout tall` |
-| factor recovery table | **generated** → `tables/factor_recovery.tex` | `make_tables.py --design B` (not currently `\input` by any section) |
 | `table:sparseprior` (Table D.3) | **generated** → `tables/sparse_prior.tex` | `make_sparse_table.py` |
 
 ```bash
@@ -54,8 +53,7 @@ python3 analysis/synthetic/factor_model/cluster/make_tables.py --design B --diag
 python3 analysis/synthetic/sparse_priors/make_sparse_table.py
 ```
 
-Inputs are the packed per-cell sweeps `cluster/results_b{,_diag,_cos}.csv` (3200 cells
-each) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),
+Inputs are the packed per-cell sweeps `cluster/results_b{,_diag}.csv` (3200 cells each) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),
 all tracked. The second sparse grid is **not** superseded: the a = 1 re-run landed on faster
 nodes and `make_sparse_table.py` uses it as the hardware probe that corrects the two
 wall-clock columns.
@@ -234,7 +232,7 @@ match** — see "Known gaps".
 
    | table | result |
    |---|---|
-   | `factor_inforate`, `factor_diagnostics`, `factor_recovery`, `sparse_prior` | byte-identical, from tracked packed results |
+   | `factor_inforate`, `factor_diagnostics`, `sparse_prior` | byte-identical, from tracked packed results |
    | `flights_compute` | byte-identical |
    | `flights_inforate` | identical but for STAR's error bar: 2 SE is exactly 0.0025, a rounding tie (.002 generated, .003 published) |
    | `covid_inforate` | byte-identical |
