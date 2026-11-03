@@ -43,7 +43,7 @@
 # branch on iid_phi (30 Oct 2026), so the moves are valid under either prior and the two arms
 # share identical sampler machinery. That parity matters more than usual: the held-out score
 # pools chains by logsumexp, which rewards whichever arm mixes worse, so an arm handicapped on
-# mixing would look better than it is. See revision2_experiments/covid/FINDINGS.md.
+# mixing would look better than it is. See tests/covid/FINDINGS.md.
 #
 # WHAT THIS METRIC CAN AND CANNOT SHOW. The mask holds out the last 10 days for ~20% of
 # counties and leaves the other 80% observed throughout, so phi_{k,t} is identified at every t
@@ -109,7 +109,7 @@ if [ -s "$OUT" ]; then
 fi
 
 "$JULIA" --project=$REPO --threads=${CPUS} --gcthreads=1 \
-    "$REPO/revision2_experiments/covid/cluster/run_diag_chain.jl" \
+    "$REPO/analysis/covid/revision2/cluster/run_diag_chain.jl" \
     "$CHAIN" "$NSWEEPS" "$SCRATCHDIR"
 rc=$?
 if [ "$rc" -ne 0 ]; then

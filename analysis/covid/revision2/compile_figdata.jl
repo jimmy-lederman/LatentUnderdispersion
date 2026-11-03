@@ -1,6 +1,6 @@
 # Extract the Figure 9 and Figure 10 inputs from the information-gain grid.
 #
-#   julia --project=. revision2_experiments/covid/compile_figdata.jl <infogain_dir> <outdir>
+#   julia --project=. analysis/covid/revision2/compile_figdata.jl <infogain_dir> <outdir>
 #
 # Writes CSVs, because nothing in the repository currently turns these runs into the two
 # figures -- the versions in draft/figures/covid/ came from an ad-hoc session and cannot be

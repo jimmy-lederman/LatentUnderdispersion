@@ -44,7 +44,7 @@
 #
 # One-time setup on the cluster (from the repo root):
 #   julia --project=. -e 'import Pkg; Pkg.instantiate(); Pkg.precompile()'
-#   mkdir -p revision2_experiments/star_nonneg/cluster/logs
+#   mkdir -p analysis/synthetic/factor_model/cluster/logs
 # Submit from this directory:  sbatch submit_array.sbatch
 # Completed cells are skipped, so resubmission after failures is safe.
 # ============================================================

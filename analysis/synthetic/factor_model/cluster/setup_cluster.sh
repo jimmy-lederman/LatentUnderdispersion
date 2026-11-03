@@ -3,7 +3,7 @@
 # One-time setup on the cluster (pattern from SD/cluster/setup_cluster.sh).
 # Run interactively after cloning/syncing the repo:
 #   cd ~/OrderStats
-#   bash revision2_experiments/star_nonneg/cluster/setup_cluster.sh
+#   bash analysis/synthetic/factor_model/cluster/setup_cluster.sh
 # ============================================================
 set -e
 
@@ -21,12 +21,12 @@ julia --project=. -e 'import Pkg; Pkg.instantiate(); Pkg.precompile()'
 
 echo ""
 echo "=== 3. Create directories ==="
-mkdir -p revision2_experiments/star_nonneg/cluster/logs
-mkdir -p revision2_experiments/star_nonneg/cluster/results
+mkdir -p analysis/synthetic/factor_model/cluster/logs
+mkdir -p analysis/synthetic/factor_model/cluster/results
 
 echo ""
 echo "=== 4. Smoke test one cell (small budget) ==="
-cd revision2_experiments/star_nonneg/cluster
+cd analysis/synthetic/factor_model/cluster
 julia --project=../../../.. run_cell.jl CMP starnnf_sqrt 999 100 500 5 2
 rm -f results/CMP_starnnf_sqrt_999.csv
 echo ""

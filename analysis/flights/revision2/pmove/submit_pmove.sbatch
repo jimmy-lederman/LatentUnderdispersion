@@ -28,7 +28,7 @@ export JULIA_CPU_TARGET="generic;znver3,clone_all"
 export JULIA_DEPOT_PATH="/net/projects/schein-lab/jimmy/juliadepot:$HOME/.julia"
 
 cd /net/projects/schein-lab/jimmy/LatentUnderdispersion
-mkdir -p revision2_experiments/flights/pmove/logs
+mkdir -p analysis/flights/revision2/pmove/logs
 
 MODES=(conj initgriddy mh10 slice1)
 i=$((SLURM_ARRAY_TASK_ID - 1))

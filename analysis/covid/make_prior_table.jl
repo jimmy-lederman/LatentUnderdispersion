@@ -7,7 +7,7 @@
 # differ only in the phi prior -- output/covid/infogain_eps0 (gamma-Markov, the paper's
 # model) against output/covid/infogain_iidphi (independent phi) -- and one invocation of
 # that script only ever reads one grid. Everything else about the two campaigns is
-# byte-identical; see revision2_experiments/covid/cluster/submit_infogain_iidphi.sbatch,
+# byte-identical; see analysis/covid/revision2/cluster/submit_infogain_iidphi.sbatch,
 # whose header records that it differs from submit_infogain_eps0.sbatch only in IIDPHI.
 #
 # ESTIMATOR. Information rates are PER-CHAIN -- each chain scored on its own draws, then

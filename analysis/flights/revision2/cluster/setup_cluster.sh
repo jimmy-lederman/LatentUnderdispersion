@@ -1,6 +1,6 @@
 #!/bin/bash
 # One-time setup on the cluster. Run interactively:
-#   cd ~/OrderStats && bash revision2_experiments/flights/cluster/setup_cluster.sh
+#   cd ~/OrderStats && bash analysis/flights/revision2/cluster/setup_cluster.sh
 set -e
 cd "$(dirname "$0")"
 source ./configs.sh
@@ -35,4 +35,4 @@ echo "Setup complete. Then:"
 echo "  sbatch submit_all.sbatch     # all 200 runs, sequential, one exclusive node (~6-9 h)"
 echo ""
 echo "Afterwards, verify hardware homogeneity of the timed runs before believing the timings:"
-echo "  julia --project=. revision2_experiments/flights/cluster/check_runs.jl"
+echo "  julia --project=. analysis/flights/revision2/cluster/check_runs.jl"

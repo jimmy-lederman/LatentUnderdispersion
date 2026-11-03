@@ -25,7 +25,7 @@
 # against the run rather than assumed.
 #
 # Usage:
-#   julia --project=. revision2_experiments/covid/export_structure_csv.jl [cell] [chain] [outdir]
+#   julia --project=. analysis/covid/revision2/export_structure_csv.jl [cell] [chain] [outdir]
 # defaults: D0_mask101, chain 1, figures/covid/structure/full_samples_usa
 
 using JLD, CSV, DataFrames, Statistics, Printf, LinearAlgebra

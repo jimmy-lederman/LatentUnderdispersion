@@ -4,7 +4,7 @@
 # SEQUENTIALLY within each job.
 #
 # Follows the methodology established by the flights campaign
-# (revision2_experiments/flights/cluster/submit_all.sbatch):
+# (analysis/flights/revision2/cluster/submit_all.sbatch):
 #   * one hardware class only -- g003-g010 are identical 64-core A40 machines --
 #     so seconds-per-fit is comparable across models;
 #   * NOT --exclusive: an exclusive A40 request waits for all 64 cores to drain

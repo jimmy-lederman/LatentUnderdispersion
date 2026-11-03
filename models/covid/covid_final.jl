@@ -299,7 +299,7 @@ function logprior_phi_row(model::covid4, V_KM, k, kappa)
     # wrong posterior, with nothing in the output to show for it. The model doc says "run with
     # scale_move = false" for exactly this reason; branching here lets the two priors be
     # compared with the SAME sampler moves, which matters because the held-out comparison
-    # rewards whichever arm mixes better (see revision2_experiments/covid/FINDINGS.md).
+    # rewards whichever arm mixes better (see tests/covid/FINDINGS.md).
     if model.iid_phi
         lp = model.M * (model.start_V1*log(model.start_V2) -
                         SpecialFunctions.loggamma(model.start_V1))

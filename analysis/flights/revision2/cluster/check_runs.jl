@@ -3,7 +3,7 @@
 #   2. fairness   -- did every TIMED run land on dedicated, identical hardware?
 #   3. preview    -- per-config wall-clock from the dedicated runs only
 #
-# usage: julia --project=. revision2_experiments/flights/cluster/check_runs.jl
+# usage: julia --project=. analysis/flights/revision2/cluster/check_runs.jl
 using JLD, Printf, Statistics
 
 const ROOT = abspath(joinpath(@__DIR__, "..", "..", "..", ".."))

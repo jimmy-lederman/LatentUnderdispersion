@@ -70,7 +70,7 @@ fi
 # --gcthreads=1: Julia 1.11 segfaulted in gc_sweep_pool_parallel under this workload on
 # macOS (a known parallel-GC instability); one GC thread avoids the parallel sweep entirely.
 "$JULIA" --project=$REPO --threads=${CPUS} --gcthreads=1 \
-    "$REPO/revision2_experiments/covid/cluster/run_diag_chain.jl" \
+    "$REPO/analysis/covid/revision2/cluster/run_diag_chain.jl" \
     "$CHAIN" "$NSWEEPS" "$REPO/$OUTDIR"
 
 echo "=== chain ${CHAIN} finished $(date)"

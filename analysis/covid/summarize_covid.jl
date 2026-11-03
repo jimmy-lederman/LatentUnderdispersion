@@ -23,7 +23,7 @@ using JLD, Statistics, Printf, LogExpFunctions, LinearAlgebra, Combinatorics
 using MCMCDiagnosticTools
 
 const ROOT = abspath(joinpath(@__DIR__, "..", ".."))
-# The grid is produced by revision2_experiments/covid/cluster/run_diag_chain.jl, which
+# The grid is produced by analysis/covid/revision2/cluster/run_diag_chain.jl, which
 # evaluates the held-out likelihood INSIDE the sweep loop and stores functionals instead of
 # whole state dicts. That is why the chains are unthinned and every arm shares one set of
 # MCMC settings. Its key names differ from the older runcovid_heldout.jl format and it
@@ -38,7 +38,7 @@ const CHAINS = [1, 2, 3, 4]
 # Q = 25 produced D-level modes and factor death in 1-2 of every 4 chains, while Q = 1
 # removed both and reproduced the submission's reported held-out fit in EVERY chain
 # (per-cell -4.338/-4.360/-4.340/-4.345 against -4.346/-4.771/-4.578/-4.338). See
-# revision2_experiments/covid/FINDINGS.md.
+# tests/covid/FINDINGS.md.
 const K, Q   = 5, 1
 
 # (D, type, label). Every row is scored against the D = 1 row of the same model family.
@@ -157,7 +157,7 @@ function d_array(D, t, mask)
 end
 
 # Split-Rhat for every element of a surface, from the per-segment sufficient statistics
-# (ported from revision2_experiments/covid/cluster/analyze_diag.jl). A window is a set of
+# (ported from analysis/covid/revision2/cluster/analyze_diag.jl). A window is a set of
 # whole segments; each chain's window is split into first and second half, giving 2*nchains
 # half-chains of n draws. Elements constant in every half are excluded and counted.
 function surface_rhat(S1, S2, segn, segs)

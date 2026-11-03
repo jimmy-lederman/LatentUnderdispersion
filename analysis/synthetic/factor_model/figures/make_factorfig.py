@@ -7,9 +7,9 @@ Keynote version.
              of three, including the STAR-NN variant added in revision 2
 
 Everything derives from run output, so the figure cannot drift from the tables:
-  data   revision2_experiments/star_nonneg/gen/data/CMP_Y_<seed>.csv        (design B)
-  truth  revision2_experiments/star_nonneg/gen/data/CMP_U_NK_<seed>.csv     (design B)
-  fits   revision2_experiments/star_nonneg/cluster/figsamples_b/CMP_<model>_<seed>_samples.jld
+  data   analysis/synthetic/factor_model/gen/data/CMP_Y_<seed>.csv        (design B)
+  truth  analysis/synthetic/factor_model/gen/data/CMP_U_NK_<seed>.csv     (design B)
+  fits   analysis/synthetic/factor_model/cluster/figsamples_b/CMP_<model>_<seed>_samples.jld
 
 Usage: python3 make_factorfig.py [seed] [A|B]   (default: seed 1, design B)
 

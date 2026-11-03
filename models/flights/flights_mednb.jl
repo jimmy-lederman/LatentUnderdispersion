@@ -5,7 +5,7 @@
 #   p_k        ~ Beta(alpha_p, beta_p)
 #   D_k        ~ OddBinomial(Dmax, rho),  rho ~ Beta(alpha, beta)
 #
-# MOTIVATION (revision2_experiments/flights/why_star_wins.jl): with a Poisson parent the
+# MOTIVATION (tests/flights/why_star_wins.jl): with a Poisson parent the
 # achievable dispersion is a DISCRETE ladder -- Var/Mean = 1.00, 0.45, 0.29, 0.21, 0.17 for
 # D = 1, 3, 5, 7, 9 at mu = 136 -- and 57% of routes have empirical dispersion in the gap
 # between the D=3 and D=1 rungs, while ~45 routes are overdispersed and cannot be
@@ -124,7 +124,7 @@ const PGRID = collect(0.03:0.04:0.95)
 #   :initgriddy the Appendix D.2 recipe: griddy p for the first MEDNB_INIT_GRIDDY sweeps,
 #               then the conjugate update alone
 #   :conj       nothing special: the conjugate Beta update on every sweep
-# The comparison lives in revision2_experiments/flights/pmove/.
+# The comparison lives in analysis/flights/revision2/pmove/.
 const P_MODE      = Symbol(get(ENV, "MEDNB_P_MODE", "mh10"))
 const P_MH_EVERY  = P_MODE === :mh10 ? 10 : 1
 const P_INIT_GRIDDY = parse(Int, get(ENV, "MEDNB_INIT_GRIDDY", "250"))

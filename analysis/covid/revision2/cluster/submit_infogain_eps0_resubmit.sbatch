@@ -172,7 +172,7 @@ fi
 # negation, which is 0 whenever cmd failed -- so the first attempt at this check exited 0 and
 # Slurm still recorded COMPLETED for crashed tasks.
 "$JULIA" --project=$REPO --threads=${CPUS} --gcthreads=1 \
-    "$REPO/revision2_experiments/covid/cluster/run_diag_chain.jl" \
+    "$REPO/analysis/covid/revision2/cluster/run_diag_chain.jl" \
     "$CHAIN" "$NSWEEPS" "$SCRATCHDIR"
 rc=$?
 if [ "$rc" -ne 0 ]; then

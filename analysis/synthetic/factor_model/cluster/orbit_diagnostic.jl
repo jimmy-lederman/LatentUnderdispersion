@@ -14,7 +14,7 @@
 # Reads the design-A archive (cluster/results/samples), which is the one kept locally;
 # the property is one of the invariance group, not of the DGP or the design.
 #
-# Usage: OPENBLAS_NUM_THREADS=1 julia --project=. revision2_experiments/star_nonneg/cluster/orbit_diagnostic.jl
+# Usage: OPENBLAS_NUM_THREADS=1 julia --project=. analysis/synthetic/factor_model/cluster/orbit_diagnostic.jl
 #   cancel = ||mean_s theta_s|| / mean_s ||theta_s||   (1 = frame pinned, 0 = orbit averaged out)
 #   rot    = rotation angle of the Procrustes map taking draw s onto the chain's FIRST draw
 #            (reference is another draw, not the truth)

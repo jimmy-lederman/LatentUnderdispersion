@@ -174,7 +174,7 @@ params = [maskSeed,chainSeed,D,type,g]
 folder = joinpath(ROOTDIR, "output/flights/revisionsamples/")
 mkpath(folder)  #the samples subfolder itself, not just output/flights/
 # MedNB p-update variants write to distinct files so a comparison run cannot clobber the
-# campaign's (revision2_experiments/flights/pmove/). Empty tag = the default :mh10 sampler.
+# campaign's (analysis/flights/revision2/pmove/). Empty tag = the default :mh10 sampler.
 ptag = (type == 5 && get(ENV, "MEDNB_P_MODE", "mh10") != "mh10") ? "_" * ENV["MEDNB_P_MODE"] : ""
 
 name = type == 1 ? "MedPoissonD$(D)" :

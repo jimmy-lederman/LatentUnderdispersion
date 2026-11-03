@@ -17,7 +17,7 @@
 # with "source: not found" and exit 127, having written an empty output file that looked for
 # all the world like a job still starting up.
 #
-# Submit from revision2_experiments/covid/cluster/ so ./configs.sh resolves -- the same trap
+# Submit from analysis/covid/revision2/cluster/ so ./configs.sh resolves -- the same trap
 # that killed array 2258405.
 #
 #   sbatch run_summary.sbatch                      # eps = 0 grid (the paper's)
@@ -29,7 +29,7 @@ source ./configs.sh
 REPO=../../../..
 
 GRID="${INFOGAINDIR:-infogain_eps0}"
-OUT="$(cd "$REPO" && pwd)/revision2_experiments/covid/summary_${GRID}.txt"
+OUT="$(cd "$REPO" && pwd)/analysis/covid/revision2/summary_${GRID}.txt"
 
 echo "=== host $(hostname), grid ${GRID}, julia ${JULIA}"
 echo "=== cells present: $(find "$REPO/output/covid/${GRID}" -name 'summary_chain*.jld' | wc -l)/120"

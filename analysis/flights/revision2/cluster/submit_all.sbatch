@@ -91,4 +91,4 @@ for mask in "${MASKS[@]}"; do
 done
 
 echo "=== campaign complete: ${ndone} run, ${nskip} skipped, ${nfail} failed, $(date)"
-echo "=== verify with: julia --project=$REPO $REPO/revision2_experiments/flights/cluster/check_runs.jl"
+echo "=== verify with: julia --project=$REPO $REPO/analysis/flights/revision2/cluster/check_runs.jl"
