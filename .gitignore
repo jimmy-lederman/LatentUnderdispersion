@@ -9,6 +9,9 @@
 !data/
 !data/**
 
+!reproduce/
+!reproduce/**
+
 !README.md
 !.gitignore
 !Project.toml
@@ -24,6 +27,38 @@
 
 analysis/**/older*/
 analysis/**/older*/**
+
+# Run output that the revision-2 experiment trees brought with them when they moved under
+# analysis/. "!analysis/**" above would otherwise track 1.2 GB of it. Code only, never
+# output -- the exceptions are the packed per-cell CSVs re-included further down, which are
+# what lets a clone rebuild the tables.
+analysis/synthetic/factor_model/cluster/results*/
+analysis/synthetic/factor_model/cluster/figsamples*/
+analysis/synthetic/factor_model/cluster/testsamples/
+analysis/synthetic/factor_model/cluster/logs/
+analysis/synthetic/factor_model/gen/data/
+analysis/synthetic/factor_model/qq_plots/
+analysis/synthetic/factor_model/pp_plots/
+analysis/synthetic/factor_model/factor_heatmaps/
+analysis/covid/revision2/cluster/logs/
+analysis/flights/revision2/cluster/logs/
+analysis/flights/revision2/hier_results/
+
+# The sparse-prior grids: ship the two Table D.3 is built from, as packed files, and none
+# of the superseded designs. results_b_a1_closedform is NOT superseded -- it is the
+# hardware probe that corrects the two wall-clock columns.
+analysis/synthetic/sparse_priors/results/
+analysis/synthetic/sparse_priors/results 2/
+analysis/synthetic/sparse_priors/results_ceilbug/
+analysis/synthetic/sparse_priors/results_short2000/
+analysis/synthetic/sparse_priors/results_b/
+analysis/synthetic/sparse_priors/results_b_a1_closedform/
+
+# Packed sweeps: one file per sweep instead of 8000, written by reproduce/pack_results.py.
+# make_tables.py and make_sparse_table.py read these when the exploded directory is absent.
+!analysis/synthetic/factor_model/cluster/results_b.csv
+!analysis/synthetic/factor_model/cluster/results_b_diag.csv
+!analysis/synthetic/factor_model/cluster/results_b_cos.csv
 
 # Section 6.3 model code: the directories stay excluded (they hold scratch
 # variants and old copies), but the files the simulation study actually uses are
@@ -41,6 +76,11 @@ models/other_models/*
 !models/other_models/NegBinMF.jl
 !models/other_models/OrderStatisticPoissonMFprior.jl
 !models/other_models/OrderStatisticNegBinMF.jl
+# The univariate order statistic models behind Section 6.2. analysis/synthetic/
+# run_recovery_poisson.jl and run_recovery_negbin.jl include these directly, so a clone
+# cannot run the parameter-recovery grid without them.
+!models/other_models/OrderStatisticPoissonUnivariatePrior.jl
+!models/other_models/OrderStatisticNegBinUnivariate1.jl
 
 models/genes_polya/
 
@@ -56,43 +96,10 @@ data/other_data/
 helper/old_helper/
 helper/OrderStatsSampling_fast.jl
 
-# Revision-2 experiment code. Whole tree is excluded by the leading "*", so the
-# directories are re-included step by step and only the scripts/data needed to
-# run and reproduce the Section 6.3 and 7.1 campaigns are tracked. Outputs
-# (results/, samples/, logs/) stay untracked.
+# What is left of revision2_experiments/ after the Section 6.3, 7.1 and 7.2 trees moved
+# under analysis/: the standalone efficiency review, which produces no table or figure.
 !revision2_experiments/
 revision2_experiments/*
-!revision2_experiments/star_nonneg/
-revision2_experiments/star_nonneg/*
-!revision2_experiments/star_nonneg/cluster/
-revision2_experiments/star_nonneg/cluster/*
-!revision2_experiments/star_nonneg/cluster/*.jl
-!revision2_experiments/star_nonneg/cluster/*.sh
-!revision2_experiments/star_nonneg/cluster/*.sbatch
-!revision2_experiments/star_nonneg/cluster/*.py
-!revision2_experiments/flights/
-revision2_experiments/flights/*
-!revision2_experiments/flights/cluster/
-revision2_experiments/flights/cluster/*
-!revision2_experiments/flights/cluster/*.jl
-!revision2_experiments/flights/cluster/*.sh
-!revision2_experiments/flights/cluster/*.sbatch
-!revision2_experiments/covid/
-revision2_experiments/covid/*
-!revision2_experiments/covid/*.jl
-!revision2_experiments/covid/*.md
-# reference/covid_orig.jl is git HEAD's sampler with only the two fixes it needs to run,
-# kept so the validation scripts can compare against it; it is generated, but tracked so
-# the comparison is reproducible.
-!revision2_experiments/covid/reference/
-revision2_experiments/covid/reference/*
-!revision2_experiments/covid/reference/*.jl
-!revision2_experiments/covid/cluster/
-revision2_experiments/covid/cluster/*
-!revision2_experiments/covid/cluster/*.jl
-!revision2_experiments/covid/cluster/*.sh
-!revision2_experiments/covid/cluster/*.sbatch
-
 !revision2_experiments/perf_review/
 revision2_experiments/perf_review/*
 !revision2_experiments/perf_review/bench_by_dataset.jl
@@ -108,10 +115,24 @@ revison_experiments/factorexperiment/data/*
 !revison_experiments/factorexperiment/data/*.csv
 !revison_experiments/factorexperiment/data/*.Rmd
 
-# revision2 figure: script and output are tracked, the 65MB of sample inputs are not
-!revision2_experiments/star_nonneg/figures/
-revision2_experiments/star_nonneg/cluster/figsamples/
+# Section 6.3 data generation: the script is the only record of how the four
+# data-generating processes were simulated, so it ships; the 3000 CSVs it writes do not.
+!analysis/synthetic/factor_model/gen/make_datasets.R
 
-# revision2 sparse-prior experiment: code, plan and the small generated dataset
-!revision2_experiments/star_nonneg/sparse/
-!revision2_experiments/star_nonneg/sparse/**
+# Section 6.3 sparse-prior grids, packed
+# (the two .csv files are files, not the excluded directories of the same name, so the
+# "!analysis/**" include above already covers them -- listed here for findability)
+#   analysis/synthetic/sparse_priors/results_b.csv
+#   analysis/synthetic/sparse_priors/results_b_a1_closedform.csv
+
+# Build output and scratch under the moved experiment trees. tables/ is where
+# make_tables.py writes its working copies before they are installed into draft/tables/;
+# the draft copy is the one that matters, and keeping both tracked means two versions of
+# every Section 6.3 table in the repository.
+analysis/synthetic/factor_model/cluster/tables/
+__pycache__/
+*.pyc
+analysis/synthetic/factor_model/capacity_analysis.png
+analysis/synthetic/factor_model/gc_anomaly_entries.csv
+analysis/synthetic/factor_model/cluster/orbit_diagnostic.csv
+analysis/synthetic/factor_model/figures/factorsfig.png

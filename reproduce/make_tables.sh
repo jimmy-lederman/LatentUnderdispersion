@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Regenerate every table in the revision-2 draft that has a generator.
+#
+#   bash reproduce/make_tables.sh [--no-draft]
+#
+# Every table in the paper is one file in draft/tables/ holding the tabular environment and
+# nothing else; the float, caption and label stay in the section that \input's it. Each
+# generator below overwrites its own files there, so the paper always carries exactly one
+# version of each table. Pass --no-draft to the Python generators to print instead.
+#
+# Steps run strictly in sequence. Two concurrent Julia processes on this machine crawl, so
+# do not be clever with &.
+#
+# A STEP THAT FAILS DOES NOT STOP THE REST. Most failures here mean "that campaign's output
+# is not on this machine" rather than "the code is broken" -- the flights and COVID grids
+# live on the cluster and have to be fetched first -- and a reviewer should still see
+# everything the clone CAN produce. Failures are collected and listed at the end.
+#
+# What this does NOT do: figures. Four of them are assembled by hand and have no
+# end-to-end script. See reproduce/MANIFEST.md.
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+NO_DRAFT="${1:-}"
+
+FACTOR=analysis/synthetic/factor_model
+SPARSE=analysis/synthetic/sparse_priors
+FAILED=()
+
+step() {
+  local title="$1"; shift
+  echo
+  echo "=============================================================="
+  echo " $title"
+  echo "=============================================================="
+  if ! "$@"; then
+    echo ">> FAILED: $title"
+    FAILED+=("$title")
+  fi
+}
+
+step "Dataset statistics quoted in the text" \
+  julia --project=. analysis/data_summary.jl
+
+step "Section 6.3 / Appendix D.1  (Table 1, Table D.1, recovery)" \
+  python3 "$FACTOR/cluster/make_tables.py" --design B --diag-layout tall $NO_DRAFT
+
+step "Appendix D.3  (Table D.3, sparse priors)" \
+  python3 "$SPARSE/make_sparse_table.py" $NO_DRAFT
+
+step "Section 6.2  (Tables recovery_poisson, recovery_negbin)" \
+  julia --project=. analysis/synthetic/recovery/summarize_recovery.jl
+
+step "Section 7.1 / Table E.1  (flights_inforate, flights_compute)" \
+  julia --project=. analysis/flights/summarize_flights.jl
+
+# Only the LAST grid run here leaves its tables in draft/tables/, so the paper's grid goes
+# last. eps = 0.5 is run first for the robustness comparison in the printed output.
+for d in infogain infogain_eps0; do
+  step "Section 7.2 / Tables E.2, E.4  (COVID, INFOGAINDIR=$d)" \
+    env INFOGAINDIR="$d" julia --project=. analysis/covid/summarize_covid.jl
+done
+
+# Table E.3 pairs two grids that differ only in the phi prior, so it has its own generator.
+step "Appendix E / Table E.3  (COVID phi-prior comparison)" \
+  julia --project=. analysis/covid/make_prior_table.jl
+
+echo
+echo "=============================================================="
+if [ ${#FAILED[@]} -eq 0 ]; then
+  echo " all steps completed"
+else
+  echo " ${#FAILED[@]} step(s) did not complete:"
+  for f in "${FAILED[@]}"; do echo "   - $f"; done
+  echo
+  echo " The usual cause is missing run output. The flights and COVID grids are produced on"
+  echo " the cluster and have to be copied into output/ before their summarizers can run;"
+  echo " the Section 6.2 grid runs locally via analysis/synthetic/run_recovery_*.jl."
+fi
+echo "=============================================================="
+echo "Tables are written to draft/tables/. See reproduce/MANIFEST.md for the full mapping."

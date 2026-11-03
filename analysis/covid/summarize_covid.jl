@@ -54,7 +54,18 @@ const BASELINE = (1, 4, "Poisson (D = 1)")
 # The DURABLE companion, not the full chain file: the latter carries a 931 MB per-draw theta
 # trace and lives on scratch, which purges. The companion is the same file without that trace
 # and holds everything any table or figure is built from.
-path(D, t, m, c) = joinpath(DIR, "D$(D)_mask$(m)", "summary_chain$(c).jld")
+# Two namings in the wild: the submit scripts write summary_chain<N>.jld into the repo's
+# durable output, while configs.sh's outfile_for writes diag_chain<N>.jld into the scratch
+# run directory. The eps = 0 campaign only ever produced the latter, so both are accepted
+# -- otherwise this silently finds no cells and reports an empty grid.
+function path(D, t, m, c)
+    cell = joinpath(DIR, "D$(D)_mask$(m)")
+    for nm in ("summary_chain$(c).jld", "diag_chain$(c).jld")
+        f = joinpath(cell, nm)
+        isfile(f) && return f
+    end
+    return joinpath(cell, "summary_chain$(c).jld")   # the name to report when absent
+end
 have(D, t, m, c) = isfile(path(D, t, m, c)) && filesize(path(D, t, m, c)) > 0
 
 # diag key -> the name the rest of this script uses
@@ -302,6 +313,7 @@ function main()
             @printf("%-30s %14.4f %14.4f +/- %.4f  (n=%d)\n",
                     lab, mean(mean(pc[m]) for m in ms), mean(allf),
                     2 * sqrt(se_split^2 + se_chain^2), length(ms))
+            IGROW[(D, t)] = (ig = mean(allf), se2 = 2 * sqrt(se_split^2 + se_chain^2))
         end
         println("+/- is TWO standard errors of the mean gain, combining the")
         println("spread across the n splits with the spread across the 4 chains within a split.")
@@ -368,6 +380,7 @@ function main()
                 @sprintf("   %9.0f %9.0f %8.2f", md(d9), md(de), md(d5))
         @printf("%-28s %10.0f %9.0f %9.0f %8.2f %9.4f  %s   (timing n=%d)\n",
                 lab, s1k, essb, md(mue), md(mu5), esss, dcell, ntime)
+        DIAGROW[(D, t)] = (s1k = s1k, eb = essb, et = md(mue), rh = md(mu5), eps = esss)
         D == 0 && !isempty(dvary) &&
             @printf("%-28s   (D varies in %d of %d tracked cells; the rest sit at the Dmax ceiling)\n",
                     "", round(Int, median(dvary)), round(Int, median(dtot)))
@@ -404,6 +417,93 @@ function main()
             println("  the information gain above is sound. Timing is not reported for this")
             println("  reason; quote a dedicated pinned-hardware benchmark instead.")
         end
+    end
+
+    write_tables()
+end
+
+# ---------------------------------------------------------------------------------------
+# LaTeX emission.
+#
+# Every table in the paper is a file in draft/tables/ holding the tabular environment and
+# nothing else; the float, caption and label live in the section that \input's it. These two
+# are Table E.2 (information gain) and Table E.4 (diagnostics), both of which come from the
+# single grid DIR points at.
+#
+# Table E.3, the phi-prior comparison, is NOT written here: it pairs this grid against the
+# iid-phi grid in output/covid/infogain_iidphi, and one invocation of this script only ever
+# sees one grid. analysis/covid/make_prior_table.jl reads both and writes that one.
+
+# A run on anything outside the repository's output/ tree -- a fixture, a scratch copy, a
+# one-off grid -- must NOT touch draft/tables/. Overwriting a real table with fixture
+# numbers is silent and survives into the PDF; it happened once. Legitimate overrides
+# (INFOGAINDIR=infogain_eps0, a re-run under output/) stay inside output/ and still write.
+const OUTROOT = abspath(joinpath(ROOT, "output"))
+writes_draft(dir) = startswith(abspath(dir), OUTROOT)
+const TABLEDIR = joinpath(ROOT, "draft", "tables")
+
+# filled in by main() as the rows are printed, so the table and stdout can never disagree
+const IGROW   = Dict{Tuple{Int,Int},NamedTuple}()
+const DIAGROW = Dict{Tuple{Int,Int},NamedTuple}()
+
+# (D, type, column header) for Table E.2 and (D, type, row label) for Table E.4
+const COLHDR = [(0, 4, raw"$D_{i,t}$ inferred"), (3, 4, raw"$D_{i,t} = 3$"),
+                (5, 4, raw"$D_{i,t} = 5$"),      (7, 4, raw"$D_{i,t} = 7$"),
+                (9, 4, raw"$D_{i,t} = 9$")]
+const ROWLAB = vcat([(1, 4, raw"Poisson $(D_{i,t} \teq 1)$")],
+                    [(0, 4, raw"$D_{i,t}$ inferred")],
+                    [(d, 4, "\$D_{i,t} = $d\$") for d in (3, 5, 7, 9)])
+
+function write_file(name, lines)
+    if !writes_draft(DIR)
+        println("-> NOT writing draft/tables/$name: input is outside output/ ($(DIR))")
+        return
+    end
+    mkpath(TABLEDIR)
+    open(joinpath(TABLEDIR, name), "w") do io
+        for l in lines; println(io, l); end
+    end
+    println("-> draft/tables/$name")
+end
+
+function write_tables()
+    # ---- Table E.2: information gain ----
+    if !isempty(IGROW)
+        have = [c for c in COLHDR if haskey(IGROW, (c[1], c[2]))]
+        if !isempty(have)
+            best = argmax(c -> IGROW[(c[1], c[2])].ig, have)
+            cells = map(have) do c
+                r = IGROW[(c[1], c[2])]
+                num = @sprintf("%.3f", r.ig)
+                body = c === best ? "\\textbf{$num}" : num
+                @sprintf("& \$%s \\pm %.3f\$", body, r.se2)
+            end
+            write_file("covid_inforate.tex", vcat([
+                "\\begin{tabular}{l" * "c"^length(have) * "}",
+                "\\toprule",
+                "model"], ["& " * c[3] for c in have[1:end-1]],
+                ["& " * have[end][3] * " \\\\", "\\midrule", "info gain \$(\\uparrow\$)"],
+                cells[1:end-1], [cells[end] * " \\\\", "\\bottomrule", "\\end{tabular}"]))
+        end
+    end
+
+    # ---- Table E.4: MCMC diagnostics on mu ----
+    if !isempty(DIAGROW)
+        rows = String[]
+        for (D, t, lab) in ROWLAB
+            haskey(DIAGROW, (D, t)) || continue
+            r = DIAGROW[(D, t)]
+            push!(rows, @sprintf("%-26s & %.0f & %.0f & %.0f & %.2f & %.4f \\\\",
+                                 lab, r.s1k, r.eb, r.et, r.rh, r.eps))
+        end
+        isempty(rows) || write_file("covid_diagnostics.tex", vcat([
+            "\\begin{tabular}{lrrrrr}",
+            "\\toprule",
+            " & & \\multicolumn{4}{c}{fitted mean \$\\mu_{i,t}\$} \\\\",
+            "\\cmidrule(lr){3-6}",
+            "model & s/1k it & ESS\$_{\\mathrm{bulk}}\$ & ESS\$_{\\mathrm{tail}}\$",
+            "  & \\multicolumn{1}{c}{\$\\widehat{R}\$} & ESS\$_{\\mathrm{bulk}}\$/s \\\\",
+            "\\midrule"], rows, ["\\bottomrule", "\\end{tabular}"]))
     end
 end
 
