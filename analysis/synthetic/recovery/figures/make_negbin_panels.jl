@@ -14,10 +14,10 @@
 # at the top. The notebook set p_i by hand and re-ran; this loops. `save(...)` came from
 # JLD and is not how Plots writes a figure; it is savefig.
 #
-# D = 5 HERE, NOT 3. The sample files are NBSampletype<t>D5<p>.jld and the published figure
-# was drawn from them, but Section 6.2's text says "fixed D = 3". The two disagree and this
-# script does not paper over it: it reads what the figure was made from and prints the order
-# it used. Resolving which is right is an author decision -- see reproduce/MANIFEST.md.
+# D = 5. The sample files are NBSampletype<t>D5<p>.jld and the published figure was drawn
+# from them. Section 6.2's text used to say "fixed D = 3"; that was the inconsistency, and
+# the text was corrected to 5 on 3 Nov 2026. The order is still printed with the results so
+# a future mismatch is visible rather than assumed.
 #
 # The sampler's "mu" field is ALPHA, not the mean. The plotted quantity is
 # alpha(1-p)/p, which is what the figure compares against 50.

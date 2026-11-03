@@ -172,13 +172,6 @@ The February `covid2gamma`/`covid4gamma` chains in `output/covid/revision_predic
 an earlier pass. Building the panel from them puts the two arms' widths the wrong way
 round, which is a silent failure once it is a PDF — do not use them.
 
-**Section 6.2's negative binomial grid is at $D = 5$, not the $D = 3$ the text states.**
-The sample files are `NBSampletype<t>D5<p>.jld` and the published figure was drawn from
-them. The port reads what the figure was made from and prints the order it used rather than
-quietly picking one; `analysis/synthetic/recovery/run_recovery_negbin.jl`, which would
-regenerate the grid, is pinned at the text's $D = 3$. The two disagree and that is an
-author decision.
-
 `bash reproduce/make_figures.sh` runs what is ported. Six of the eight are Julia/Plots.jl
 and two are Python/plotly; the Julia drawing scripts run under `analysis/figures_env`, a
 second environment carrying Plots, StatsPlots, Colors and LaTeXStrings so the main
@@ -186,6 +179,15 @@ second environment carrying Plots, StatsPlots, Colors and LaTeXStrings so the ma
 
 The Section 6.3 figure is not in this set — it already has an end-to-end generator,
 `analysis/synthetic/factor_model/figures/make_factorfig.py`.
+
+## What is deliberately not here
+
+Each study accumulated diagnostic, validation and planning material — Geweke and Schein
+joint-distribution tests, mode censuses, epsilon ladders, A/B probes, `PLAN` and `FINDINGS`
+notes, the §6.2 follow-up scripts. None of it produces a table or figure and nothing in the
+draft cites any of it, so it was moved out of `analysis/` into `tests/` and is not
+tracked — see `tests/README.md`. What remains under `analysis/` is the campaign drivers,
+the table and figure generators, and the data generation.
 
 ## Numbers in the running text
 
@@ -256,9 +258,11 @@ match** — see "Known gaps".
    guard exists because a fixture run of `summarize_flights.jl` during this work silently
    replaced Table 2 and Table E.1 with synthetic numbers, caught only by a timestamp check.
 
-5. **The §6.2 grid has not been re-run since the port**, and its negative binomial half is
-   at $D = 5$ while the text says $D = 3$ (above). The numbers in the draft come from the
-   original notebook session, which did not set a seed.
+5. **The §6.2 grid has not been re-run since the port.** The numbers in the draft come
+   from the original notebook session, which set no seed, so re-running gives different
+   draws. The negative binomial half is pinned at $D = 5$, matching the samples the
+   published figure was drawn from; the text said $D = 3$ until 3 November and was
+   corrected to agree.
 
 6. **Thirteen revision-1 figures depend on untracked notebooks.** They are unchanged and
    the rendered PDFs are in `draft/figures/`, but a reviewer cannot regenerate them.

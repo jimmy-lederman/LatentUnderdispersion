@@ -28,9 +28,8 @@ concurrent Julia processes on one machine are far slower than twice one.
 
 Both were ported from `revison_experiments/parameter_recovery{,_nb}.ipynb`, where this
 experiment was originally run. The design is unchanged except that the drivers now set a
-seed and the negative binomial grid is pinned at the draft's D = 3 rather than the D = 5 the
-notebook's last state happened to hold. `diagnostics/` holds the follow-up scripts from the
-§6.2 review; they produce nothing in the paper.
+seed and the negative binomial grid is pinned at D = 5, matching the samples the published
+figure came from.
 
 Two things to know before reading the output:
 
@@ -39,6 +38,8 @@ Two things to know before reading the output:
   argument is built on exactly that.
 * **The negative binomial sampler's `mu` field holds alpha, not the mean.** The quantity to
   compare against 50 is `alpha (1 - p) / p`, which is what the summarizer reports.
+* **The negative binomial grid is at D = 5**, which is what the published figure was drawn
+  from; Section 6.2's text said D = 3 until 3 Nov 2026 and was corrected.
 
 ## factor_model/ — Section 6.3 and Appendix D.1–D.2
 
@@ -56,9 +57,9 @@ The per-cell results of the reported design-B sweeps ship packed as
 `cluster/results_b{,_diag,_cos}.csv`, so the tables regenerate from a clone without touching
 a cluster. The simulated datasets and the posterior samples behind the figure
 (`cluster/figsamples_b/`, 65 MB) do not ship; re-running `gen/make_datasets.R` reproduces
-the first. The loose scripts at the top level are the validation and investigation work
-behind the section — Geweke and Schein tests, the floor/ceil check, the capacity analysis —
-and produce nothing in the paper.
+the first. The validation and investigation work behind the section — Geweke and
+Schein tests, the floor/ceil check, the capacity analysis — is kept out of this tree: it
+produces nothing in the paper and nothing in the draft cites it.
 
 ## sparse_priors/ — Appendix D.3
 

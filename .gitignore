@@ -28,6 +28,13 @@
 analysis/**/older*/
 analysis/**/older*/**
 
+# INVESTIGATION, NOT DELIVERABLES. Each study accumulated diagnostic, validation and
+# planning material -- Geweke and Schein joint-distribution tests, mode censuses, epsilon
+# ladders, A/B probes, PLAN and FINDINGS notes. None of it produces a table or figure and
+# nothing in the draft cites any of it, so it lives in tests/ and is not tracked. The
+# scripts still run; their relative paths were adjusted for the shallower location.
+tests/
+
 # Run output that the revision-2 experiment trees brought with them when they moved under
 # analysis/. "!analysis/**" above would otherwise track 1.2 GB of it. Code only, never
 # output -- the exceptions are the packed per-cell CSVs re-included further down, which are

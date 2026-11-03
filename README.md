@@ -19,6 +19,7 @@ experiments, and all four case studies.
 ├── helper/         # Core sampling and data augmentation utilities
 ├── data/           # Datasets for the 4 case studies
 ├── reproduce/      # Which script produces which table or figure, and a driver that runs them
+├── tests/          # Diagnostics and sampler validation (not tracked; nothing in the paper uses it)
 └── draft/tables/   # One generated file per table (not tracked; the generators are)
 ```
 

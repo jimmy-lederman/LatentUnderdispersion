@@ -5,9 +5,10 @@
 # Ported from revison_experiments/parameter_recovery_nb.ipynb (grid cell) the same way as
 # the Poisson driver. Two differences from that notebook are deliberate:
 #
-#  * D IS FIXED AT 3, not the 5 the notebook's last state happened to hold. The draft says
-#    "fixed D = 3" and that is the decision of record for the MedNB arm; the D-inferring
-#    variant is parked, not reported.
+#  * D IS FIXED AT 5. The published figure was drawn from the D = 5 samples
+#    (NBSampletype<t>D5<p>.jld) while the draft's text said "fixed D = 3"; the text was
+#    the odd one out and was corrected to 5 on 3 Nov 2026. The D-inferring variant is
+#    parked, not reported.
 #  * alpha is the quantity the sampler calls "mu". The draft's mu = 50 is the MEAN, and
 #    alpha is chosen to hit it: alpha = mu * p / (1 - p), so that alpha (1 - p) / p = 50.
 #    Both are reported below so neither gets read for the other.
@@ -35,7 +36,7 @@ const MU     = 50                 # the MEAN, not alpha
 const PLIST  = [0.25, 0.5, 0.75]
 const N      = 500
 const NTEST  = 250
-const D      = 3                  # fixed; see header
+const D      = 5                  # fixed; see header
 const TYPES  = [1, 2, 3]          # 1 = Min, 2 = Med, 3 = Max
 # MCMC
 const NSAMPLES = 500

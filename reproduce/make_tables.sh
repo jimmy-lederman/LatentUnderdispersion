@@ -51,8 +51,13 @@ step "Appendix D.3  (Table D.3, sparse priors)" \
 step "Section 6.2  (Tables recovery_poisson, recovery_negbin)" \
   julia --project=. analysis/synthetic/recovery/summarize_recovery.jl
 
+# The flights samples are 629 MB and live in a .nosync directory so macOS does not upload
+# them to iCloud; it is still under output/, so the draft-write guard passes. Prefer it.
+FLIGHTSDIR_DEFAULT=output/flights/revisionsamples
+[ -d output/flights/revisionsamples.nosync ] && FLIGHTSDIR_DEFAULT=output/flights/revisionsamples.nosync
+
 step "Section 7.1 / Table E.1  (flights_inforate, flights_compute)" \
-  julia --project=. analysis/flights/summarize_flights.jl
+  env FLIGHTSDIR="$PWD/$FLIGHTSDIR_DEFAULT" julia --project=. analysis/flights/summarize_flights.jl
 
 # Only the LAST grid run here leaves its tables in draft/tables/, so the paper's grid goes
 # last. eps = 0.5 is run first for the robustness comparison in the printed output.
