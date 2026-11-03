@@ -1,8 +1,8 @@
-# Library: one cell of the Section 6.3 production run (see run_task.jl): fit (dataset, model, seed),
+# Library: one cell of the Section 6.3 production run (see run_task_b.jl): fit (dataset, model, seed),
 # evaluate, and write a single CSV row. Designed for cluster array jobs or
 # local parallel driving; cells are independent.
 #
-# Usage: julia --project=. run_cell.jl <dataset> <model> <seed> [nsamples] [nburnin] [nthin] [nchains]
+# Driven by run_task_b.jl, one array task at a time; cells are independent.
 #   dataset: CMP | GC | Poisson | NB
 #   model:   poisson | medpois | nb | mednb | star_id | star_sqrt
 #            | starnnf_id | starnnf_sqrt

@@ -22,7 +22,7 @@ DATASETS = ["CMP", "GC", "Poisson", "NB"]
 MODELS = ["poisson", "medpois", "nb", "mednb", "star_id", "star_sqrt",
           "starnnf_id", "starnnf_sqrt"]
 
-# Same rationale as run_task.jl: shuffle so MODEL is decorrelated from position
+# Shuffle so MODEL is decorrelated from position
 # in the task, and node-load drift does not bias the timing column. Distinct
 # stream from design A so the two campaigns do not run in lockstep.
 const ORDER = shuffle(MersenneTwister(20260913), collect(1:TOTAL))

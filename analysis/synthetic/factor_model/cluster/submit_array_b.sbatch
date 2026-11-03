@@ -13,7 +13,7 @@
 # ============================================================
 # Section 6.3 DESIGN B run: 4 datasets x 8 models x 250 seeds = 8000 cells.
 #
-# Unlike the design A campaign (submit_array.sbatch), `seed` here indexes a
+# Unlike the design A campaign (tests/factor_model/submit_array.sbatch), `seed` here indexes a
 # FRESHLY DRAWN dataset from gen/make_datasets.R, not just the heldout mask. So
 # no cell carries over from design A -- all 8000 run -- and the reported SE
 # becomes a sampling SE over datasets rather than Monte Carlo error over splits

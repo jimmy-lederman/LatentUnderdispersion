@@ -3,7 +3,7 @@
 output. Nothing is transcribed by hand, so the paper cannot drift from the runs.
 
 Inputs (per-cell CSVs, one row each, 3200 cells = 4 datasets x 8 models x 100 seeds):
-  results/       info rate, timing, and the sweep's own ESS/Rhat   (run_task.jl)
+  results_b/     info rate, timing, and the sweep's own ESS/Rhat   (run_task_b.jl)
   results_diag/  bulk/tail ESS and rank-normalized Rhat            (recompute_diag.jl)
 
 Outputs (tabular environments only -- wrap \\caption/\\label yourself):

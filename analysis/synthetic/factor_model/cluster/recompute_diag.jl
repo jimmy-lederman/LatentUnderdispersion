@@ -28,7 +28,7 @@
 # Parameters are passed one at a time as (draws, chains) matrices, which is the
 # unambiguous input layout -- no reliance on the 3-D dimension convention.
 #
-# Usage (array task, mirrors run_task.jl):
+# Usage (array task, mirrors run_task_b.jl):
 #   julia --project=../../../.. recompute_diag.jl <task_id> <njobs>
 # Writes one CSV per cell into results_diag/; completed cells are skipped, so
 # resubmission after a failure is safe.

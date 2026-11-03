@@ -27,7 +27,7 @@ mkdir -p output/synthetic/factor_model/results_b
 echo ""
 echo "=== 4. Smoke test one cell (small budget) ==="
 cd analysis/synthetic/factor_model/cluster
-julia --project=../../../.. run_cell.jl CMP starnnf_sqrt 999 100 500 5 2
+julia --project=../../../.. run_task_b.jl 1 8000   # one cell, as a smoke test
 rm -f output/synthetic/factor_model/results_b/CMP_starnnf_sqrt_999.csv
 echo ""
-echo "Setup complete. Submit with: sbatch submit_array.sbatch"
+echo "Setup complete. Submit with: sbatch submit_array_b.sbatch"
