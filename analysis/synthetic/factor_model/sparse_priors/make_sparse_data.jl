@@ -93,7 +93,7 @@ end
 # are left in place; they back the superseded fixed-data grid.
 seeds = isempty(ARGS) ? collect(1:25) : parse.(Int, ARGS)
 
-d = joinpath(@__DIR__, "data")
+d = joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model", "sparse_priors", "data")
 write_out = get(ENV, "WRITE", "0") == "1"
 write_out && mkpath(d)
 wr(path, A) = CSV.write(path, DataFrame(hcat(string.(1:size(A, 1)), A),

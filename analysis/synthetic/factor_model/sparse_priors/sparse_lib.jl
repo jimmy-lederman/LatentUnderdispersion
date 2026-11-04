@@ -24,9 +24,9 @@ const SWEEP = get(ENV, "SWEEPDIR",
     abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model", "sparse_priors")))
 
 DATA = Dict(
-  "SparseCMP" => (joinpath(HERE, "data/SparseCMPfactor.csv"), joinpath(HERE, "data/SparseCMPU_NK.csv")),
-  "SparsePois"=> (joinpath(HERE, "data/SparsePoisfactor.csv"), joinpath(HERE, "data/SparsePoisU_NK.csv")),
-  "SparseHi"  => (joinpath(HERE, "data/SparseHifactor.csv"), joinpath(HERE, "data/SparseHiU_NK.csv")),
+  "SparseCMP" => (joinpath(SWEEP, "data/SparseCMPfactor.csv"), joinpath(SWEEP, "data/SparseCMPU_NK.csv")),
+  "SparsePois"=> (joinpath(SWEEP, "data/SparsePoisfactor.csv"), joinpath(SWEEP, "data/SparsePoisU_NK.csv")),
+  "SparseHi"  => (joinpath(SWEEP, "data/SparseHifactor.csv"), joinpath(SWEEP, "data/SparseHiU_NK.csv")),
   "CMP"       => (joinpath(HERE, "../../../../revison_experiments/factorexperiment/data/CMPfactor.csv"),
                   joinpath(HERE, "../../../../revison_experiments/factorexperiment/data/CMPU_NK2.csv")))
 
@@ -37,8 +37,8 @@ readm(f) = Matrix(CSV.read(f, DataFrame))[1:end, 2:end]
 # per-seed files (the dense CMP control) fall back to the single fixed matrix in
 # DATA, where the seed varies only the heldout mask and the chain inits.
 function datafiles(ds, seed)
-    yb = joinpath(HERE, "data", "$(ds)_Y_$(seed).csv")
-    ub = joinpath(HERE, "data", "$(ds)_U_NK_$(seed).csv")
+    yb = joinpath(SWEEP, "data", "$(ds)_Y_$(seed).csv")
+    ub = joinpath(SWEEP, "data", "$(ds)_U_NK_$(seed).csv")
     isfile(yb) && isfile(ub) && return (yb, ub, true)
     haskey(DATA, ds) || error("no per-seed data for $ds seed $seed and no fixed dataset")
     return (DATA[ds][1], DATA[ds][2], false)

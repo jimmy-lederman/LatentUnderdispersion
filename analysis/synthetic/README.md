@@ -74,8 +74,22 @@ produces nothing in the paper and nothing in the draft cites it.
 python3 analysis/synthetic/factor_model/sparse_priors/make_sparse_table.py
 ```
 
-Reads `results_b.csv` and `results_b_a1_closedform.csv`, both tracked. The second is **not**
-superseded: the a = 1 re-run landed on faster nodes and the table uses it as the hardware
-probe that corrects the two wall-clock columns.
+Eight files, one path:
 
-See `reproduce/MANIFEST.md` for the table-by-table mapping.
+| file | what |
+|---|---|
+| `make_sparse_data.jl` | generates the sparse DGP, 25 seeds (writes to `output/`) |
+| `sparse_lib.jl` | the fit library: builds each model at concentration `a = c` |
+| `run_task_sparse.jl` + `submit_sparse.sbatch` | the grid |
+| `submit_a1.sbatch` | the `a = 1` re-run |
+| `make_sparse_table.py` | Table D.3 |
+| `results_b.csv`, `results_b_a1_closedform.csv` | the two grids, packed |
+
+Both packed grids are needed. `results_b_a1_closedform` looks superseded and is not:
+the `a = 1` re-run landed on faster nodes, and `make_sparse_table.py` uses MH at `a = 1`
+as a hardware probe to correct the two wall-clock columns, because MH accepts 100% of its
+proposals there and so reproduces the conjugate sampler's ESS to within 0.1%.
+
+The table reports the `SparsePois` dataset only. The generator can also write a
+higher-count twin and a well-specified "matched" design; neither appears in the paper, and
+the matched generator is in `tests/factor_model/`.
