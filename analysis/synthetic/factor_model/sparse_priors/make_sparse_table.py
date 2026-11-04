@@ -19,6 +19,14 @@ meaningless across node classes -- the spread between classes exceeds the spread
 the samplers being compared -- so submit_sparse.sbatch pins --constraint=a100 and every
 cell is measured on one class. If you run it without that, do not report the timings.
 
+THE a = 1 STAR CELLS CURRENTLY IN results_b.csv PREDATE THAT PIN. They came from a
+re-run that landed on nodes about 1.14x faster per core than the rest of the grid, so
+within those two rows the first column is quick for a reason that has nothing to do with
+the sampler. The direction matters: a faster a = 1 baseline makes the fall to a = 0.01
+look STEEPER, inflating the collapse this table exists to document -- slice reads 48.8x
+against 42.7x on matched hardware, MH 101x against 88x. A single pinned re-run of the
+whole grid (1500 cells, ~9 core-hours) removes the discrepancy.
+
 Rhat is the per-fit MEDIAN over the 400 mu_ij entries, averaged over replicates -- NOT the
 max, which is an extreme order statistic dominated by a few near-zero cells. Reporting the
 distribution rather than the max is a decision recorded in sparse/PLAN.md. ESS_bulk is the
