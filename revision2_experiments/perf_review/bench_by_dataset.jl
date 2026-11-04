@@ -15,12 +15,12 @@
 #
 # Usage: julia --project=. revision2_experiments/perf_review/bench_by_dataset.jl [nreps] [niters]
 
-include("../../models/STARmodels/revision2/STARMFNNfloor.jl")
-include("../../models/STARmodels/STARMF.jl")
-include("../../models/other_models/OrderStatisticPoissonMFprior.jl")
-include("../../models/other_models/OrderStatisticNegBinMF.jl")
-include("../../models/other_models/PoissonMF.jl")
-include("../../models/other_models/NegBinMF.jl")
+include("../../models/factormodels/STARMFNN.jl")
+include("../../models/factormodels/STARMFG.jl")
+include("../../models/factormodels/OrderStatisticPoissonMF.jl")
+include("../../models/factormodels/OrderStatisticNegBinMF.jl")
+include("../../models/factormodels/PoissonMF.jl")
+include("../../models/factormodels/NegBinMF.jl")
 using CSV, DataFrames
 using Random, Statistics, Printf
 
@@ -54,10 +54,10 @@ for (dname, f) in datasets
         ("medpois",      () -> OrderStatisticPoissonMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 15, 2, 0.5), NamedTuple()),
         ("nb",           () -> NegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0), NamedTuple()),
         ("mednb",        () -> OrderStatisticNegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0, 3, 2), NamedTuple()),
-        ("star_id",      () -> STARMF(N, M, K, 1.0, 1.0, identity, identity), NamedTuple()),
-        ("star_sqrt",    () -> STARMF(N, M, K, 1.0, 1.0, sqrt, x -> x^2), NamedTuple()),
-        ("starnnf_id",   () -> STARMFNNF(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, identity, identity), NamedTuple()),
-        ("starnnf_sqrt", () -> STARMFNNF(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, sqrt, x -> x^2), NamedTuple()),
+        ("star_id",      () -> STARMFG(N, M, K, 1.0, 1.0, identity, identity), NamedTuple()),
+        ("star_sqrt",    () -> STARMFG(N, M, K, 1.0, 1.0, sqrt, x -> x^2), NamedTuple()),
+        ("starnnf_id",   () -> STARMFNN(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, identity, identity), NamedTuple()),
+        ("starnnf_sqrt", () -> STARMFNN(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, sqrt, x -> x^2), NamedTuple()),
     ]
 
     function time_iters(build, n)

@@ -10,10 +10,10 @@
 #   dataset: SparseCMP | CMP
 #   model:   poisson | medpois | starnn_slice | starnn_mh | star_g
 
-include("../../../../models/other_models/PoissonMF.jl")
-include("../../../../models/other_models/OrderStatisticPoissonMFprior.jl")
-include("../../../../models/STARmodels/STARMF.jl")
-include("../../../../models/STARmodels/revision2/STARMFNNsparse.jl")
+include("../../../../models/factormodels/PoissonMF.jl")
+include("../../../../models/factormodels/OrderStatisticPoissonMF.jl")
+include("../../../../models/factormodels/STARMFG.jl")
+include("../../../../models/factormodels/STARMFNN.jl")
 include("../../../../revison_experiments/mcmc_stuff.jl")
 import MCMCDiagnosticTools as MCD      # qualified: mcmc_stuff.jl defines its own `ess`
 using CSV, DataFrames, Random, Statistics, LinearAlgebra, Printf, Combinatorics
@@ -47,15 +47,15 @@ end
 function build(mname, ac, N, M, K)
     if mname == "poisson";      return PoissonMF(N, M, K, ac, 1.0, ac, 0.01)
     elseif mname == "medpois";  return OrderStatisticPoissonMF(N, M, K, ac, 1.0, ac, 0.01, 9, 2, 0.5)   # Dmax 9, as in Section 6.3
-    elseif mname == "starnn_slice";      return STARMFNNsp(N, M, K, ac, ac, 0.01, 1.0, 1.0, identity, identity, :slice)
-    elseif mname == "starnn_mh";         return STARMFNNsp(N, M, K, ac, ac, 0.01, 1.0, 1.0, identity, identity, :mh)
+    elseif mname == "starnn_slice";      return STARMFNN(N, M, K, ac, ac, 0.01, 1.0, 1.0, identity, identity, :slice)
+    elseif mname == "starnn_mh";         return STARMFNN(N, M, K, ac, ac, 0.01, 1.0, 1.0, identity, identity, :mh)
     # sqrt variants: on heavy-tailed data g(x)=x badly handicaps STAR -- with
     # sqrt its info rate on SparsePois is -0.972 against -1.727 for identity,
     # better than both Poisson (-1.113) and MedPois (-1.042). STAR must be judged
     # on its best transformation or the comparison is a strawman.
-    elseif mname == "starnn_slice_sqrt"; return STARMFNNsp(N, M, K, ac, ac, 0.01, 1.0, 1.0, sqrt, x -> x^2, :slice)
-    elseif mname == "starnn_mh_sqrt";    return STARMFNNsp(N, M, K, ac, ac, 0.01, 1.0, 1.0, sqrt, x -> x^2, :mh)
-    elseif mname == "star_g";   return STARMF(N, M, K, 1.0, 1.0, identity, identity)   # a,c do not apply
+    elseif mname == "starnn_slice_sqrt"; return STARMFNN(N, M, K, ac, ac, 0.01, 1.0, 1.0, sqrt, x -> x^2, :slice)
+    elseif mname == "starnn_mh_sqrt";    return STARMFNN(N, M, K, ac, ac, 0.01, 1.0, 1.0, sqrt, x -> x^2, :mh)
+    elseif mname == "star_g";   return STARMFG(N, M, K, 1.0, 1.0, identity, identity)   # a,c do not apply
     else error("unknown model $mname") end
 end
 

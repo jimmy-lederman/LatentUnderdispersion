@@ -101,8 +101,8 @@ Each model is defined as a Julia struct extending the `MatrixMF` base class from
 | `models/covid/` | COVID-19 | `covid.jl`, the Section 7.2 model for cumulative counts. The revision-1 ablation variants produce no float in this draft and are archived under `covid_old/` |
 | `models/flights/` | Flights | Air travel times: `flights.jl` (median-of-$D_k$ Poisson), `flights_NB.jl` (negative binomial parent, fixed $D$) and `flights_STAR.jl` (the STAR competitor). All three put a hierarchical prior on the route-level parameter |
 | `models/genes/` | Genes | Negative binomial order statistic model for RNA-seq counts |
-| `models/other_models/` | Sections 6.2, 6.3 | Univariate order statistic models and the Poisson / NB factorization baselines |
-| `models/STARmodels/` | Section 6.3 | STAR baselines, including the non-negative variants added in revision 2 |
+| `models/factormodels/` | Section 6.3, Appendix D | The simulation study's eight arms: `PoissonMF.jl` and `NegBinMF.jl`, their median-of-$D$ counterparts `OrderStatisticPoissonMF.jl` and `OrderStatisticNegBinMF.jl`, and the STAR baselines `STARMFG.jl` plus the non-negative `STARMFNN{,floor,sparse}.jl` added in revision 2 |
+| `models/univariate/` | Section 6.2 | The parameter-recovery pair: `OrderStatisticPoissonUnivariatePrior.jl` and `OrderStatisticNegBinUnivariate1.jl`. There is no STAR arm in Section 6.2 |
 
 ## Helper Code
 

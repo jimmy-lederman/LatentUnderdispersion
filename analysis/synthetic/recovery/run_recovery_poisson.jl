@@ -27,7 +27,7 @@ using Distributions, JLD, Random
 
 const ROOT = abspath(joinpath(@__DIR__, "..", "..", ".."))
 include(joinpath(ROOT, "revison_experiments", "mcmc_stuff.jl"))
-include(joinpath(ROOT, "models", "other_models", "OrderStatisticPoissonUnivariatePrior.jl"))
+include(joinpath(ROOT, "models", "univariate", "OrderStatisticPoissonUnivariatePrior.jl"))
 
 const OUT = length(ARGS) >= 1 ? ARGS[1] : joinpath(ROOT, "output", "synthetic", "recovery_poisson")
 

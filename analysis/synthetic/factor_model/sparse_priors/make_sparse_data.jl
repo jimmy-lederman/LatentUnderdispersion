@@ -11,7 +11,7 @@
 # concentration a < 1 and a gamma shape c < 1. The order statistic models take
 # those for free -- theta | counts is Dirichlet(a + counts) and phi | counts is
 # Gamma(c + counts, ...) whatever a and c are. STAR-NN's Gibbs updates are exact
-# ONLY at a = c = 1 (see models/STARmodels/revision2/STARMFNN.jl): away from that
+# ONLY at a = c = 1 (see models/factormodels/STARMFNN.jl): away from that
 # point the mass-shift conditional picks up t^(a-1)(s-t)^(a-1) and the weight
 # conditional picks up t^(c-1), neither of which is normal. Sparsity is the
 # sharp case because those factors blow up at the boundary, exactly where a

@@ -30,7 +30,7 @@ if D == 0
     @time samples = fit(model, data, nsamples = 500, nburnin=4000, nthin=20, initseed=chainSeed,
     skipupdate=["D_NM"], constantinit=Dict("D_NM"=>ones(Int, model.N, model.M)))
 elseif D == 1
-    include(joinpath(ROOTDIR, "models/other_models/PoissonMF.jl"))
+    include(joinpath(ROOTDIR, "models/factormodels/PoissonMF.jl"))
     model = PoissonMF(N, M, K, a, b, c, d)
     @time samples = fit(model, data, nsamples = 500, nburnin=4000, nthin=20, initseed=chainSeed)
 else #D > 1

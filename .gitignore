@@ -76,27 +76,18 @@ summary/synthetic/sparse_priors/results*/
 !summary/synthetic/factor_model/results_b_diag.csv
 !summary/synthetic/factor_model/results_b_cos.csv
 
-# Section 6.3 model code: the directories stay excluded (they hold scratch
-# variants and old copies), but the files the simulation study actually uses are
-# tracked -- they must reach the cluster by git, and referee 2 (point 5) asked
-# for the simulation scripts to be in the public repo.
-models/STARmodels/*
-!models/STARmodels/STARMF.jl
-!models/STARmodels/revision2/
-models/STARmodels/revision2/*
-!models/STARmodels/revision2/STARMFNN.jl
-!models/STARmodels/revision2/STARMFNNfloor.jl
-
-models/other_models/*
-!models/other_models/PoissonMF.jl
-!models/other_models/NegBinMF.jl
-!models/other_models/OrderStatisticPoissonMFprior.jl
-!models/other_models/OrderStatisticNegBinMF.jl
-# The univariate order statistic models behind Section 6.2. analysis/synthetic/
-# run_recovery_poisson.jl and run_recovery_negbin.jl include these directly, so a clone
-# cannot run the parameter-recovery grid without them.
-!models/other_models/OrderStatisticPoissonUnivariatePrior.jl
-!models/other_models/OrderStatisticNegBinUnivariate1.jl
+# The shared models are grouped by what they are, not by which file they started in:
+# models/factormodels/ is the Section 6.3 sweep's eight arms (Poisson, NB and their
+# median-of-D versions, plus STARMFG and the non-negative STAR variants), and
+# models/univariate/ is the Section 6.2 parameter-recovery pair. Both are covered by the
+# "!models/**" include at the top of this file, so neither needs an entry here. They must
+# reach the cluster by git, and referee 2 (point 5) asked for the simulation scripts to be
+# in the public repo.
+#
+# These two directories are what they were lifted OUT of: ~60 scratch variants, old copies
+# and dead experiments between them. Nothing in the draft reaches into either.
+models/STARmodels/
+models/other_models/
 
 models/genes_polya/
 

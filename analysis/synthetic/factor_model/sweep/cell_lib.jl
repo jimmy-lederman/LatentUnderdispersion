@@ -16,12 +16,12 @@
 #   essmu_tail_min,rhatmu_rank_med,rhatmu_rank_max,essll_bulk,essll_tail,rhatll_rank,
 #   time_s,iters_per_chain
 
-include("../../../../models/STARmodels/revision2/STARMFNNfloor.jl")
-include("../../../../models/STARmodels/STARMF.jl")
-include("../../../../models/other_models/OrderStatisticPoissonMFprior.jl")
-include("../../../../models/other_models/OrderStatisticNegBinMF.jl")
-include("../../../../models/other_models/PoissonMF.jl")
-include("../../../../models/other_models/NegBinMF.jl")
+include("../../../../models/factormodels/STARMFNN.jl")
+include("../../../../models/factormodels/STARMFG.jl")
+include("../../../../models/factormodels/OrderStatisticPoissonMF.jl")
+include("../../../../models/factormodels/OrderStatisticNegBinMF.jl")
+include("../../../../models/factormodels/PoissonMF.jl")
+include("../../../../models/factormodels/NegBinMF.jl")
 include("../../../../revison_experiments/mcmc_stuff.jl")
 using JLD
 using CSV, DataFrames
@@ -84,10 +84,10 @@ function run_one(dataset::String, mname::String, seed::Int;
         "nb"           => (() -> NegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0), Dict(), uvp),
         "mednb"        => (() -> OrderStatisticNegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0, 3, 2),
                            Dict(), uvp),
-        "star_id"      => (() -> STARMF(N, M, K, 1.0, 1.0, identity, identity), Dict(), uv),
-        "star_sqrt"    => (() -> STARMF(N, M, K, 1.0, 1.0, sqrt, x -> x^2), Dict(), uv),
-        "starnnf_id"   => (() -> STARMFNNF(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, identity, identity), Dict(), uv),
-        "starnnf_sqrt" => (() -> STARMFNNF(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, sqrt, x -> x^2), Dict(), uv),
+        "star_id"      => (() -> STARMFG(N, M, K, 1.0, 1.0, identity, identity), Dict(), uv),
+        "star_sqrt"    => (() -> STARMFG(N, M, K, 1.0, 1.0, sqrt, x -> x^2), Dict(), uv),
+        "starnnf_id"   => (() -> STARMFNN(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, identity, identity), Dict(), uv),
+        "starnnf_sqrt" => (() -> STARMFNN(N, M, K, 1.0, 1.0, 0.01, 1.0, 1.0, sqrt, x -> x^2), Dict(), uv),
     )
     makemodel, opts, meanfun = registry[mname]
 

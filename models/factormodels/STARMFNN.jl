@@ -1,55 +1,53 @@
-include("../../../helper/MatrixMF.jl")
-using Distributions
-using LinearAlgebra
-using LogExpFunctions
-
-# STAR-NN with GENERAL Dirichlet concentration a and gamma shape c.
+# STAR factor model with non-negative factor priors (referee 2, revision 2). ONE model
+# serves both the Section 6.3 sweep and the Appendix D.3 sparse-prior study; they differ
+# only in the sampler and in how far a and c are pushed below 1.
 #
-# STARMFNN.jl is exact only at a = c = 1 and asserts it. That is not an
-# implementation shortcut, it is where conjugacy stops:
+#   Y_ij = y  <=>  Z_ij in (g(y), g(y+1)],   zero bin (-inf, g(1)]
+#   Z_ij ~ N(mu_ij, sigma2),   mu_ij = sum_k U_ik V_kj
+#   U_:k ~ Dirichlet(a * 1_N),  V_kj ~ Gamma(shape c, rate d),  sigma2 ~ IG(a0, b0)
+#
+# FLOOR BINNING, and that is the point. The earlier convention was ceil-style, zero bin
+# (-inf, g(0) = 0]. With mu constrained non-negative that caps P(Y = 0) = Phi((0-mu)/sigma)
+# at 1/2, so it cannot fit data with more than half zeros AT ALL -- on a 59%-zero dataset
+# it produced an apparent "STAR degrades on sparse data" result that was entirely an
+# artifact of the bins. Here P(Y = 0) -> 1 as mu -> 0. The ceil variant is archived under
+# models/STARmodels/revision2/.
+#
+# WHERE CONJUGACY STOPS. Exact Gibbs holds only at a = c = 1:
 #
 #   U mass-shift on [0,s]:  p(t) prop. exp(-A t^2/2 + B t) * t^(a-1) (s-t)^(a-1)
 #   V weight on (0,Inf):    p(t) prop. exp(-A t^2/2 + B t) * t^(c-1)
 #
-# with the gamma RATE already folded into B. At a = c = 1 both power factors
-# vanish and the conditionals are truncated normals. Away from 1 they are not
-# standard, and for a, c < 1 they diverge at the boundary -- exactly where a
-# Gaussian proposal has no mass.
+# with the gamma RATE already folded into B. At a = c = 1 both power factors vanish and the
+# conditionals are truncated normals. Away from 1 they are not standard, and for a, c < 1
+# they diverge at the boundary -- exactly where a Gaussian proposal has no mass.
 #
-# BINNING. This uses FLOOR binning, matching STARMFNNfloor.jl (STARMFNNF), which
-# is what the Section 6.3 sweep actually fits:
-#     Y = y  <=>  Z in (g(y), g(y+1)],   zero bin (-inf, g(1)]
-# An earlier version of this file was built on STARMFNN.jl's CEIL binning, zero
-# bin (-inf, g(0)], and that is a superseded convention: with mu constrained
-# non-negative it caps P(Y = 0) = Phi((0 - mu)/sigma) at 1/2, so it cannot fit
-# data with more than half zeros AT ALL. On the 59%-zero sparse dataset that
-# produced an apparent "STAR degrades on sparse data" result which was entirely
-# an artifact of the wrong bins. Floor binning has no such cap: P(Y = 0) ->
-# 1 as mu -> 0.
+# SAMPLERS, selected by `sampler`:
+#   :exact  the a = c = 1 truncated-normal draw. THE DEFAULT, and what the Section 6.3
+#           sweep fits; backward_sample asserts a == c == 1 under it, so a configuration
+#           that silently left the conjugate regime cannot be fitted with it by accident.
+#   :mh     independence Metropolis-Hastings proposing from the a = c = 1 truncated-normal
+#           conditional, accepting on the ratio of the power factors. The natural
+#           implementation, and the one whose acceptance rate degrades as a, c fall.
+#   :slice  slice sampling on the exact log conditional. Bounded shrinkage for U, step-out
+#           on the right for V. Handles the boundary singularity, at several density
+#           evaluations per update.
 #
-# The U and V conditionals -- the ones that lose conjugacy -- are identical under
-# both conventions, since they depend only on (Z, Mu). Binning enters through
-# update_Z! and the pmf alone.
+# Neither non-conjugate sampler is a strawman: :mh proposes from the best available closed
+# form and :slice needs no tuning. Report whichever does better.
 #
-# This file is separate from STARMFNN.jl/STARMFNNfloor.jl on purpose: those are
-# validated and used in the finished Section 6.3 sweep, and must stay
-# bit-identical.
-#
-# Two samplers, selected by `sampler`:
-#   :mh     independence Metropolis-Hastings proposing from the a = c = 1
-#           truncated-normal conditional, accepting on the ratio of the power
-#           factors. The natural implementation, and the one whose acceptance
-#           rate degrades measurably as a, c fall.
-#   :slice  slice sampling on the exact log conditional. Bounded shrinkage for
-#           U; step-out on the right for V. Handles the boundary singularity,
-#           at several density evaluations per update.
-#   :exact  the a = c = 1 truncated-normal draw, for checking the samplers
-#           reproduce it when the power factors are absent.
-#
-# Neither sampler is a strawman: :mh proposes from the best available closed
-# form, and :slice needs no tuning. Report whichever does better.
+# This file used to be two: STARMFNN.jl (exact only, asserting a = c = 1) and
+# STARMFNNsparse.jl (the general version). They were verified to agree draw for draw at
+# a = c = 1 before being merged, and the duplication is what let an earlier bug hide --
+# :slice and :mh once short-circuited to the closed form at a = 1, so Appendix D.3 reported
+# the conjugate sampler under their names. Only :exact short-circuits.
 
-struct STARMFNNsp{F1,F2} <: MatrixMF
+include("../../helper/MatrixMF.jl")
+using Distributions
+using LinearAlgebra
+using LogExpFunctions
+
+struct STARMFNN{F1,F2} <: MatrixMF
     N::Int64
     M::Int64
     K::Int64
@@ -63,7 +61,11 @@ struct STARMFNNsp{F1,F2} <: MatrixMF
     sampler::Symbol   # :mh, :slice, or :exact
 end
 
-function STARlogpmf(model::STARMFNNsp, x, mu, sigma2)
+# The Section 6.3 form: no sampler argument means the exact conjugate kernel.
+STARMFNN(N, M, K, a, c, d, a0, b0, g, g_inv) =
+    STARMFNN(N, M, K, a, c, d, a0, b0, g, g_inv, :exact)
+
+function STARlogpmf(model::STARMFNN, x, mu, sigma2)
     std = sqrt(sigma2)
     if x == 0
         return logcdf(Normal(), (model.g(1) - mu) / std)      # zero bin (-inf, g(1)]
@@ -73,19 +75,19 @@ function STARlogpmf(model::STARMFNNsp, x, mu, sigma2)
     return hi + log1mexp(min(lo - hi, -1e-12))
 end
 
-"Y = y <=> Z in (g(y), g(y+1)]; z <= g(1) maps to 0. Matches STARMFNNfloor.jl."
-function ytoz_floor(model::STARMFNNsp, z)
+"Y = y <=> Z in (g(y), g(y+1)]; z <= g(1) maps to 0. Matches STARMFNN.jl."
+function ytoz_floor(model::STARMFNN, z)
     z <= model.g(1) && return 0.0
     return ceil(model.g_inv(z)) - 1
 end
 
-function evalulateLogLikelihood(model::STARMFNNsp, state, data, info, row, col)
+function evalulateLogLikelihood(model::STARMFNN, state, data, info, row, col)
     Y = data["Y_NM"][row, col]
     mu = dot(state["U_NK"][row, :], state["V_KM"][:, col])
     return STARlogpmf(model, Y, mu, state["sigma2"])
 end
 
-function sample_prior(model::STARMFNNsp, info=nothing)
+function sample_prior(model::STARMFNN, info=nothing)
     dhyper = sample_rate_prior()
     U_NK = rand(Dirichlet(fill(model.a, model.N)), model.K)
     V_KM = rand(Gamma(model.c, 1 / dhyper), model.K, model.M)
@@ -93,7 +95,7 @@ function sample_prior(model::STARMFNNsp, info=nothing)
     return Dict("U_NK" => U_NK, "V_KM" => V_KM, "sigma2" => sigma2, "d" => dhyper)
 end
 
-function forward_sample(model::STARMFNNsp; state=nothing, info=nothing)
+function forward_sample(model::STARMFNN; state=nothing, info=nothing)
     if isnothing(state)
         state = sample_prior(model)
     end
@@ -176,7 +178,7 @@ end
 
 # ---------------------------------------------------------------- updates
 
-function update_Z!(model::STARMFNNsp, Y_NM, Z_NM, Mu_NM, sigma2, mask)
+function update_Z!(model::STARMFNN, Y_NM, Z_NM, Mu_NM, sigma2, mask)
     sd = sqrt(sigma2)
     g1 = model.g(1)
     @views for n in 1:model.N
@@ -196,7 +198,7 @@ function update_Z!(model::STARMFNNsp, Y_NM, Z_NM, Mu_NM, sigma2, mask)
 end
 
 "U mass-shift update; returns (n_accepted, n_proposed) for the MH sampler."
-function update_U!(model::STARMFNNsp, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
+function update_U!(model::STARMFNN, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
     a = model.a
     nacc = 0; ntry = 0
     @views for k in 1:model.K
@@ -267,7 +269,7 @@ function update_U!(model::STARMFNNsp, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
 end
 
 "V weight update; returns (n_accepted, n_proposed) for the MH sampler."
-function update_V!(model::STARMFNNsp, U_NK, V_KM, Z_NM, Mu_NM, sigma2, drate=model.d)
+function update_V!(model::STARMFNN, U_NK, V_KM, Z_NM, Mu_NM, sigma2, drate=model.d)
     c = model.c
     nacc = 0; ntry = 0
     @views for k in 1:model.K
@@ -314,13 +316,17 @@ function update_V!(model::STARMFNNsp, U_NK, V_KM, Z_NM, Mu_NM, sigma2, drate=mod
     return nacc, ntry
 end
 
-function update_sigma2(model::STARMFNNsp, Z_NM, Mu_NM)
+function update_sigma2(model::STARMFNN, Z_NM, Mu_NM)
     resid = Z_NM .- Mu_NM
     return rand(InverseGamma(model.a0 + model.N * model.M / 2,
                              model.b0 + sum(resid .^ 2) / 2))
 end
 
-function backward_sample(model::STARMFNNsp, data, state, mask=nothing)
+function backward_sample(model::STARMFNN, data, state, mask=nothing)
+    if model.sampler === :exact
+        @assert model.a == 1 "the :exact simplex Gibbs update requires Dirichlet concentration a == 1; use :slice or :mh"
+        @assert model.c == 1 "the :exact truncated-normal update for V requires gamma shape c == 1; use :slice or :mh"
+    end
     Y_NM = copy(data["Y_NM"])
     U_NK = copy(state["U_NK"])
     V_KM = copy(state["V_KM"])

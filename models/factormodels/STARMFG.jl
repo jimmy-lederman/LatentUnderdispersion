@@ -7,7 +7,7 @@ using Base.Threads
 
 # parametric in the transformation functions so calls to model.g / model.g_inv
 # dispatch statically in the hot loops (Function fields would box every call)
-struct STARMF{F1,F2} <: MatrixMF
+struct STARMFG{F1,F2} <: MatrixMF
     N::Int64
     M::Int64
     K::Int64
@@ -19,7 +19,7 @@ struct STARMF{F1,F2} <: MatrixMF
     g_inv::F2
 end
 
-function STARlogpmf(model::STARMF, x, mu, sigma2)
+function STARlogpmf(model::STARMFG, x, mu, sigma2)
     std = sqrt(sigma2)
 
     if x == 0
@@ -46,7 +46,7 @@ function STARlogpmf(model::STARMF, x, mu, sigma2)
     end
 end
 
-function evalulateLogLikelihood(model::STARMF, state, data, info, row, col)
+function evalulateLogLikelihood(model::STARMFG, state, data, info, row, col)
     Y = data["Y_NM"][row,col]
     mu = dot(state["U_NK"][row,:], state["V_KM"][:,col])
     sigma2 = state["sigma2"]
@@ -55,7 +55,7 @@ function evalulateLogLikelihood(model::STARMF, state, data, info, row, col)
     return x
 end
 
-function sample_prior(model::STARMF,info=nothing)
+function sample_prior(model::STARMFG,info=nothing)
     sigma2U = rand(InverseGamma(model.a, model.b))
     sigma2V = rand(InverseGamma(model.a, model.b))
     U_NK = rand(Normal(0, sqrt(sigma2U)), model.N, model.K)
@@ -69,7 +69,7 @@ function sample_prior(model::STARMF,info=nothing)
     return state
 end
 
-function forward_sample(model::STARMF; state=nothing, info=nothing)
+function forward_sample(model::STARMFG; state=nothing, info=nothing)
     if isnothing(state)
         state = sample_prior(model)
     end
@@ -154,7 +154,7 @@ function starmf_update_V!(model, U_NK, V_KM, Z_NM, Mu_NM, sigma2, sigma2V)
     return nothing
 end
 
-function backward_sample(model::STARMF, data, state, mask=nothing)
+function backward_sample(model::STARMFG, data, state, mask=nothing)
     #some housekeeping
     Y_NM = copy(data["Y_NM"])
     U_NK = copy(state["U_NK"])
