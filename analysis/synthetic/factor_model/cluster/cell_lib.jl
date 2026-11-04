@@ -12,9 +12,9 @@
 #   functionals with margin)
 #
 # Output row (results/<dataset>_<model>_<seed>.csv):
-#   dataset,model,seed,inforate,essmu_med,essmu_min,rhatmu_med,rhatmu_max,
-#   essll,rhatll,cosine_to_truth,time_s,iters_per_chain
-# cosine_to_truth is NaN when the dataset has no saved true factors.
+#   dataset,model,seed,inforate,essmu_bulk_med,essmu_bulk_min,essmu_tail_med,
+#   essmu_tail_min,rhatmu_rank_med,rhatmu_rank_max,essll_bulk,essll_tail,rhatll_rank,
+#   time_s,iters_per_chain
 
 include("../../../../models/STARmodels/revision2/STARMFNNfloor.jl")
 include("../../../../models/STARmodels/STARMF.jl")
@@ -28,6 +28,7 @@ using CSV, DataFrames
 using Combinatorics
 using Random
 using Statistics
+using MCMCDiagnosticTools
 # Sweep output lives under output/, with every other run output -- not beside this
 # script. SWEEPDIR overrides.
 const SWEEP = get(ENV, "SWEEPDIR",
@@ -57,13 +58,10 @@ function run_one(dataset::String, mname::String, seed::Int;
         datadir = joinpath(@__DIR__, "../../../../revison_experiments/factorexperiment/data")
         datafiles = Dict("CMP" => "CMPfactor.csv", "GC" => "GCfactor.csv",
                          "Poisson" => "Poisfactor.csv", "NB" => "NBfactor.csv")
-        truthfiles = Dict("CMP" => "CMPU_NK2.csv", "GC" => "GCU_NK.csv",
-                          "Poisson" => "PoisU_NK.csv", "NB" => "NBU_NK.csv")
         resroot = "results"
     else
         datadir = joinpath(SWEEP, "gen_data")
         datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
-        truthfiles = Dict(d => "$(d)_U_NK_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
         resroot = "results_b"
     end
 
@@ -113,45 +111,26 @@ function run_one(dataset::String, mname::String, seed::Int;
         chain_ll[s, 1, ch] = mean(evalulateLogLikelihood(model, st, data, nothing, i, j)
                                   for (i, j) in heldout)
     end
-    essmu = ess_multichain(chain_mu)
-    rhmu = rhat_split_multivariate(chain_mu)
-    essll = ess_multichain(chain_ll)[1]
-    rhll = rhat_split_multivariate(chain_ll)[1]
+    # Diagnostics, on the standard estimators. This used to be a second pass
+    # (recompute_diag.jl) over the saved samples, because the sweep originally reported
+    # ess_multichain from revison_experiments/mcmc_stuff.jl, which CONCATENATES the four
+    # chains end to end and so cannot see between-chain disagreement. Computing it here
+    # costs nothing -- the chains are already in memory -- and removes the possibility of
+    # the two passes disagreeing about what they measured.
+    #
+    # MCMCDiagnosticTools wants (draws, chains, params); chain_mu is (draws, params,
+    # chains), hence the permute.
+    A = permutedims(chain_mu, (1, 3, 2))
+    L = permutedims(chain_ll, (1, 3, 2))
+    essmu_bulk = [ess(A[:, :, p:p]; kind = :bulk) for p in 1:size(A, 3)]
+    essmu_tail = [ess(A[:, :, p:p]; kind = :tail) for p in 1:size(A, 3)]
+    rhmu_rank  = [rhat(A[:, :, p:p]; kind = :rank) for p in 1:size(A, 3)]
+    fin(v) = (w = filter(isfinite, v); isempty(w) ? [NaN] : w)
+    essmu_bulk, essmu_tail, rhmu_rank = fin(essmu_bulk), fin(essmu_tail), fin(rhmu_rank)
+    essll_bulk = ess(L; kind = :bulk)
+    essll_tail = ess(L; kind = :tail)
+    rhll_rank  = rhat(L; kind = :rank)
     ir = evaluateInfoRate(model, data, vcat(samples_lst...), mask=mask, verbose=false)
-
-    # cosine similarity to true factors (permutation-aligned; K=3 brute force)
-    cosine = NaN
-    if haskey(truthfiles, dataset)
-        Utr_raw = Matrix(CSV.read(joinpath(datadir, truthfiles[dataset]), DataFrame))[1:end, 2:end]
-        Utrue = size(Utr_raw, 1) == N ? Float64.(Utr_raw) : Float64.(permutedims(Utr_raw))
-        best_perm(Ur, Ut) = argmax_perm = begin
-            S = abs.(cor(Ur, Ut)); best = -Inf; bp = collect(1:K)
-            for p in permutations(1:K)
-                sc = sum(S[k, p[k]] for k in 1:K)
-                if sc > best; best = sc; bp = collect(p) end
-            end
-            bp
-        end
-        U_all = zeros(NCHAINS * NSAMPLES, N, K)
-        for ch in 1:NCHAINS
-            refc = samples_lst[ch][1]["U_NK"]
-            for s in 1:NSAMPLES
-                U = samples_lst[ch][s]["U_NK"]
-                U_all[(ch-1)*NSAMPLES+s, :, :] = U[:, best_perm(refc, U)]
-            end
-        end
-        ref = U_all[1, :, :]
-        for ch in 2:NCHAINS
-            lo = (ch - 1) * NSAMPLES + 1
-            p = best_perm(ref, dropdims(mean(U_all[lo:(ch*NSAMPLES), :, :], dims=1), dims=1))
-            for s in lo:(ch*NSAMPLES)
-                U_all[s, :, :] = U_all[s, :, :][:, p]
-            end
-        end
-        Um = dropdims(mean(U_all, dims=1), dims=1)
-        Um = Um[:, best_perm(Utrue, Um)]
-        cosine = mean(abs(dot(Utrue[:, k], Um[:, k])) / (norm(Utrue[:, k]) * norm(Um[:, k])) for k in 1:K)
-    end
 
     # save posterior samples (Float32, chain-major: global index (ch-1)*NSAMPLES+s)
     # so metrics can be recomputed later without refitting. ~2-4 MB/cell.
@@ -181,14 +160,19 @@ function run_one(dataset::String, mname::String, seed::Int;
     outdir = joinpath(SWEEP, resroot)
     mkpath(outdir)
     open(joinpath(outdir, "$(dataset)_$(mname)_$(seed).csv"), "w") do io
-        println(io, "dataset,model,seed,inforate,essmu_med,essmu_min,rhatmu_med,rhatmu_max,essll,rhatll,cosine_to_truth,time_s,iters_per_chain")
-        @printf(io, "%s,%s,%d,%.6f,%.1f,%.1f,%.4f,%.4f,%.1f,%.4f,%.5f,%.1f,%d\n",
-                dataset, mname, seed, ir, median(essmu), minimum(essmu),
-                median(rhmu), maximum(rhmu), essll, rhll, cosine, t,
+        println(io, "dataset,model,seed,inforate,essmu_bulk_med,essmu_bulk_min," *
+                    "essmu_tail_med,essmu_tail_min,rhatmu_rank_med,rhatmu_rank_max," *
+                    "essll_bulk,essll_tail,rhatll_rank,time_s,iters_per_chain")
+        @printf(io, "%s,%s,%d,%.6f,%.1f,%.1f,%.1f,%.1f,%.4f,%.4f,%.1f,%.1f,%.4f,%.1f,%d\n",
+                dataset, mname, seed, ir,
+                median(essmu_bulk), minimum(essmu_bulk),
+                median(essmu_tail), minimum(essmu_tail),
+                median(rhmu_rank), maximum(rhmu_rank),
+                essll_bulk, essll_tail, rhll_rank, t,
                 NBURNIN + NTHIN * NSAMPLES)
     end
-    @printf("done %s %s seed %d: ir %.4f essmu %.0f essll %.0f cos %.4f (%.0fs)\n",
-            dataset, mname, seed, ir, median(essmu), essll, cosine, t)
+    @printf("done %s %s seed %d: ir %.4f essmu %.0f essll %.0f (%.0fs)\n",
+            dataset, mname, seed, ir, median(essmu_bulk), essll_bulk, t)
     return ir
 
 end

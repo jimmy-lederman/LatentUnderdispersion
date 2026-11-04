@@ -53,7 +53,7 @@ python3 analysis/synthetic/factor_model/cluster/make_tables.py --design B --diag
 python3 analysis/synthetic/sparse_priors/make_sparse_table.py
 ```
 
-Inputs are the packed per-cell sweeps `cluster/results_b{,_diag}.csv` (3200 cells each) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),
+Inputs are the packed per-cell sweep `cluster/results_b.csv` (8000 cells) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),
 all tracked. The second sparse grid is **not** superseded: the a = 1 re-run landed on faster
 nodes and `make_sparse_table.py` uses it as the hardware probe that corrects the two
 wall-clock columns.

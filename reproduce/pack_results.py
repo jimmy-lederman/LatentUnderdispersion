@@ -2,7 +2,7 @@
 """Pack a sweep's per-cell CSVs into one file, so the repository ships 3 files per design
 instead of 24,000.
 
-Each Section 6.3 sweep writes one single-row CSV per (dataset, model, seed) cell -- 8000 of
+The Section 6.3 sweep writes one single-row CSV per (dataset, model, seed) cell -- 8000 of
 them -- because that is what makes a SLURM array restartable. Those are the right thing on
 the cluster and the wrong thing in a clone: 4 KB of filesystem block per 200 bytes of data,
 and a checkout that takes minutes. This concatenates each directory into <dir>.csv next to
@@ -13,8 +13,8 @@ Rows are sorted by (dataset, model, seed) so the packed file is stable across ru
 re-pack produces no diff when nothing changed.
 
 usage:  python3 reproduce/pack_results.py [dir ...]
-        with no arguments, packs the three design-B sweeps behind Table 1 and Table D.1,
-        and the two sparse-prior grids behind Table D.3.
+        with no arguments, packs the design-B sweep behind Table 1 and Table D.1, and the
+        two sparse-prior grids behind Table D.3.
 """
 import glob
 import os
@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SYNTH   = os.path.join(ROOT, "analysis", "synthetic")
 CLUSTER = os.path.join(SYNTH, "factor_model", "cluster")
 SPARSE  = os.path.join(SYNTH, "sparse_priors")
-DEFAULT = ([os.path.join(CLUSTER, d) for d in ("results_b", "results_b_diag", "results_b_cos")]
+DEFAULT = ([os.path.join(CLUSTER, d) for d in ("results_b",)]
            + [os.path.join(SPARSE, d) for d in ("results_b", "results_b_a1_closedform")])
 
 SORT_KEYS = ["dataset", "model", "ac", "seed"]

@@ -49,10 +49,9 @@ A cluster campaign with its own SLURM array, task driver and recomputation passe
 |---|---|
 | `gen/make_datasets.R` | generates the four data-generating processes |
 | `cluster/cell_lib.jl` | the shared fit library every cell runs through |
-| `cluster/run_task_b.jl` + `submit_array_b.sbatch` | the 3200-cell sweep |
-| `cluster/recompute_diag.jl` + `submit_diag_b.sbatch` | the bulk/tail ESS and rank-normalized Rhat pass |
+| `cluster/run_task_b.jl` + `submit_array_b.sbatch` | the 8000-cell sweep; `cell_lib.jl` computes the diagnostics as each cell finishes |
 | `cluster/make_tables.py` | Table 1 and Table D.1 |
-| `cluster/results_b{,_diag}.csv` | the two sweeps, packed |
+| `cluster/results_b.csv` | the sweep, packed: one row per cell, every column both tables need |
 | `figures/make_factorfig.py` | the Section 6.3 figure |
 | `cluster/setup_cluster.sh` | one-time cluster setup |
 
@@ -62,7 +61,7 @@ driver scripts are in `tests/factor_model/`, and its per-cell results are not in
 so `make_tables.py --design A` works only against an archive that still has them.
 
 The per-cell results of the reported design-B sweeps ship packed as
-`cluster/results_b{,_diag}.csv`, so the tables regenerate from a clone without touching
+`cluster/results_b.csv`, so the tables regenerate from a clone without touching
 a cluster. The simulated datasets and the posterior samples behind the figure
 (`cluster/figsamples_b/`, 65 MB) do not ship; re-running `gen/make_datasets.R` reproduces
 the first. The validation and investigation work behind the section — Geweke and

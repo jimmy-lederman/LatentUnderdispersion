@@ -3,7 +3,8 @@
 output. Nothing is transcribed by hand, so the paper cannot drift from the runs.
 
 Inputs (per-cell CSVs, one row each, 3200 cells = 4 datasets x 8 models x 100 seeds):
-  results_b/     info rate, timing, and the sweep's own ESS/Rhat   (run_task_b.jl)
+  results_b/     one row per cell: info rate, timing, bulk/tail ESS and
+                 rank-normalized Rhat, all written by run_task_b.jl via cell_lib.jl
   results_diag/  bulk/tail ESS and rank-normalized Rhat            (recompute_diag.jl)
 
 Outputs (tabular environments only -- wrap \\caption/\\label yourself):
@@ -362,20 +363,13 @@ def main():
           file=sys.stderr)
 
     tables = {"inforate.tex": inforate_table(base, a.bold, a.tol)}
-    for sub, fn, key in [(res_diag, diagnostics_table, "diagnostics.tex")]:
-        if glob.glob(os.path.join(SWEEP, sub, "*.csv")) or os.path.isfile(os.path.join(HERE, sub + ".csv")):
-            d = load(sub)
-            check_complete(d, sub)
-            if key == "diagnostics.tex":
-                # wide emits one file per table so each can be its own float
-                if a.diag_layout == "wide":
-                    tables.update(diagnostics_wide(d, base))
-                else:
-                    tables[key] = diagnostics_table(d, base)
-            else:
-                tables[key] = fn(d)
-        else:
-            print(f"skipping {key}: no {sub}/", file=sys.stderr)
+    # The diagnostics come from the same rows as the information rate -- one sweep, one
+    # file -- so there is no second frame to load and nothing to join on.
+    if a.diag_layout == "wide":
+        # wide emits one file per table so each can be its own float
+        tables.update(diagnostics_wide(base, base))
+    else:
+        tables["diagnostics.tex"] = diagnostics_table(base, base)
 
     draft = os.path.normpath(DRAFT)
     if not a.no_draft and not os.path.isdir(draft):
