@@ -27,7 +27,7 @@ using Distributions, JLD, Random
 
 const ROOT = abspath(joinpath(@__DIR__, "..", "..", ".."))
 include(joinpath(ROOT, "revison_experiments", "mcmc_stuff.jl"))
-include(joinpath(ROOT, "models", "univariate", "OrderStatisticPoissonUnivariatePrior.jl"))
+include(joinpath(ROOT, "models", "univariate", "OrderStatisticPoissonUnivariate.jl"))
 
 const OUT = length(ARGS) >= 1 ? ARGS[1] : joinpath(ROOT, "output", "synthetic", "recovery_poisson")
 
@@ -81,8 +81,8 @@ function main()
         Y_Ntest = rand(OrderStatistic(Poisson(MU), D, j), NTEST)
         data     = Dict("Y_NM" => Y_N)
         datatest = Dict("Y_NM" => Y_Ntest)
-        model     = OrderStatisticPoissonUnivariatePrior(N,     1, A, B, DMAX, type, ALPHA0, BETA0)
-        modeltest = OrderStatisticPoissonUnivariatePrior(NTEST, 1, A, B, DMAX, type, ALPHA0, BETA0)
+        model     = OrderStatisticPoissonUnivariate(N,     1, A, B, DMAX, type, ALPHA0, BETA0)
+        modeltest = OrderStatisticPoissonUnivariate(NTEST, 1, A, B, DMAX, type, ALPHA0, BETA0)
         stats, samples = fitcell(model, modeltest, data, datatest, NCHAINS;
                                  constantinit=Dict("D" => 1))
         results[d, type, :] = stats

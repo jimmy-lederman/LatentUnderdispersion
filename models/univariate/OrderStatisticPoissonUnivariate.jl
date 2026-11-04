@@ -6,7 +6,7 @@ using LinearAlgebra
 using Base.Threads
 using SpecialFunctions
 
-struct OrderStatisticPoissonUnivariatePrior <: MatrixMF
+struct OrderStatisticPoissonUnivariate <: MatrixMF
     N::Int64
     M::Int64
     a::Float64
@@ -19,7 +19,7 @@ end
 
 logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
 
-function update_D(model::OrderStatisticPoissonUnivariatePrior, Y_NM, mu, p)
+function update_D(model::OrderStatisticPoissonUnivariate, Y_NM, mu, p)
     nt = Threads.nthreads()
     if model.type == 2
         logprobs = [[logbinomial(Int((model.Dmax-1)/2), Int((d-1)/2)) + (d-1)*log(p)/2 + (model.Dmax - d)*log(1-p)/2 for d in 1:2:model.Dmax] for i in 1:nt]
@@ -65,7 +65,7 @@ function update_D(model::OrderStatisticPoissonUnivariatePrior, Y_NM, mu, p)
     return D
 end
 
-function evalulateLogLikelihood(model::OrderStatisticPoissonUnivariatePrior, state, data, info, row, col)
+function evalulateLogLikelihood(model::OrderStatisticPoissonUnivariate, state, data, info, row, col)
     Y = data["Y_NM"][row,col]
     mu = state["mu"]
     D = state["D"]
@@ -79,7 +79,7 @@ function evalulateLogLikelihood(model::OrderStatisticPoissonUnivariatePrior, sta
     return logpdf(OrderStatistic(Poisson(mu),D,j),Y)
 end
 
-function sample_prior(model::OrderStatisticPoissonUnivariatePrior, info=nothing)
+function sample_prior(model::OrderStatisticPoissonUnivariate, info=nothing)
     mu = rand(Gamma(model.a, 1/model.b))
     p = rand(Beta(model.alpha, model.beta))
     if model.type == 2
@@ -91,7 +91,7 @@ function sample_prior(model::OrderStatisticPoissonUnivariatePrior, info=nothing)
     return state
 end
 
-function griddy_gibbs(model::OrderStatisticPoissonUnivariatePrior, Y_NM,  mu)#plist=[.49,.5,.51,.52,.53,.55,.6]))
+function griddy_gibbs(model::OrderStatisticPoissonUnivariate, Y_NM,  mu)#plist=[.49,.5,.51,.52,.53,.55,.6]))
     if type == 2
         Dlist = 1:2:model.Dmax
     else
@@ -131,7 +131,7 @@ function griddy_gibbs(model::OrderStatisticPoissonUnivariatePrior, Y_NM,  mu)#pl
     return (Dlist[c], mulist[c])
 end
 
-function forward_sample(model::OrderStatisticPoissonUnivariatePrior; state=nothing, info=nothing)
+function forward_sample(model::OrderStatisticPoissonUnivariate; state=nothing, info=nothing)
     if isnothing(state)
         state = sample_prior(model)
     end
@@ -153,7 +153,7 @@ function forward_sample(model::OrderStatisticPoissonUnivariatePrior; state=nothi
     return data, state
 end
 
-function backward_sample(model::OrderStatisticPoissonUnivariatePrior, data, state, mask=nothing;skipupdate=nothing,griddy=false)
+function backward_sample(model::OrderStatisticPoissonUnivariate, data, state, mask=nothing;skipupdate=nothing,griddy=false)
     #some housekeeping
     Y_NM = data["Y_NM"]
     mu = copy(state["mu"])

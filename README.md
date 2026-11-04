@@ -102,7 +102,7 @@ Each model is defined as a Julia struct extending the `MatrixMF` base class from
 | `models/flights/` | Flights | Air travel times: `flights.jl` (median-of-$D_k$ Poisson), `flights_NB.jl` (negative binomial parent, fixed $D$) and `flights_STAR.jl` (the STAR competitor). All three put a hierarchical prior on the route-level parameter |
 | `models/genes/` | Genes | Negative binomial order statistic model for RNA-seq counts |
 | `models/factormodels/` | Section 6.3, Appendix D | The simulation study's eight arms: `PoissonMF.jl` and `NegBinMF.jl`, their median-of-$D$ counterparts `OrderStatisticPoissonMF.jl` and `OrderStatisticNegBinMF.jl`, and the STAR baselines `STARMFG.jl` plus the non-negative `STARMFNN{,floor,sparse}.jl` added in revision 2 |
-| `models/univariate/` | Section 6.2 | The parameter-recovery pair: `OrderStatisticPoissonUnivariatePrior.jl` and `OrderStatisticNegBinUnivariate1.jl`. There is no STAR arm in Section 6.2 |
+| `models/univariate/` | Section 6.2 | The parameter-recovery pair: `OrderStatisticPoissonUnivariate.jl` and `OrderStatisticNegBinUnivariate.jl`. There is no STAR arm in Section 6.2 |
 
 ## Helper Code
 
