@@ -9,11 +9,11 @@
 # the campaign output a reviewer can regenerate. Panels land in
 # draft/figures/panels/<figure>/.
 #
-# The drawing scripts run under analysis/figures_env, a second Julia environment holding
+# The drawing scripts run under summary/figures_env, a second Julia environment holding
 # Plots/StatsPlots/Colors/LaTeXStrings. The data exporters run under the main one. Set the
 # figures environment up once:
 #
-#   julia --project=analysis/figures_env -e 'using Pkg; Pkg.instantiate()'
+#   julia --project=summary/figures_env -e 'using Pkg; Pkg.instantiate()'
 #
 # All sample inputs live under output/ -- see output/README.md.
 #
@@ -35,7 +35,7 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.."
 PANELS=draft/figures/panels
-FIGENV=analysis/figures_env
+FIGENV=summary/figures_env
 FAILED=()
 
 step() {
@@ -53,25 +53,25 @@ step() {
 STRUCTPY="${STRUCTPY:-/opt/anaconda3/envs/structure/bin/python}"
 
 step "Section 6.2 panels  [parameter recovery]" \
-  bash -c "julia --project=$FIGENV analysis/synthetic/recovery/figures/make_poisson_panels.jl &&
-           julia --project=$FIGENV analysis/synthetic/recovery/figures/make_negbin_panels.jl"
+  bash -c "julia --project=$FIGENV summary/synthetic/recovery/figures/make_poisson_panels.jl &&
+           julia --project=$FIGENV summary/synthetic/recovery/figures/make_negbin_panels.jl"
 
 step "Section 7.1 panel (a)  [posterior predictives]" \
-  julia --project=$FIGENV analysis/flights/figures/make_panel_a.jl
+  julia --project=$FIGENV summary/flights/figures/make_panel_a.jl
 
 step "Section 7.1 panels (b) and (c)  [flights]" \
-  bash -c "julia --project=. analysis/flights/figures/export_route_data.jl '$PANELS/flights' &&
-           julia --project=$FIGENV analysis/flights/figures/make_panel_b.jl '$PANELS/flights' &&
-           python3 analysis/flights/figures/make_panel_c.py '$PANELS/flights'"
+  bash -c "julia --project=. summary/flights/figures/export_route_data.jl '$PANELS/flights' &&
+           julia --project=$FIGENV summary/flights/figures/make_panel_b.jl '$PANELS/flights' &&
+           python3 summary/flights/figures/make_panel_c.py '$PANELS/flights'"
 
 step "Section 7.2 forecast panels" \
-  julia --project=$FIGENV analysis/covid/figures/make_forecast_panels.jl
+  julia --project=$FIGENV summary/covid/figures/make_forecast_panels.jl
 
 step "Section 7.2 structure, phi panels" \
-  julia --project=$FIGENV analysis/covid/figures/make_timecomponent.jl
+  julia --project=$FIGENV summary/covid/figures/make_timecomponent.jl
 
 if [ -x "$STRUCTPY" ]; then
-  step "Section 7.2 structure, county maps" "$STRUCTPY" analysis/covid/figures/make_countymaps.py
+  step "Section 7.2 structure, county maps" "$STRUCTPY" summary/covid/figures/make_countymaps.py
 else
   echo
   echo "skipped: county maps need geopandas + plotly 5.x; set STRUCTPY to such an interpreter"

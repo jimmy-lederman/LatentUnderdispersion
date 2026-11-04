@@ -59,7 +59,7 @@ and which are arranged by hand.
 
 5. Or run a single analysis script, e.g.:
    ```bash
-   julia --project=. analysis/flights/runflights_heldout.jl 101 101 3 1 0
+   julia --project=. analysis/flights/runflights.jl 101 101 3 1 0
    ```
 
 Output is saved to `output/`.
@@ -98,7 +98,7 @@ Each model is defined as a Julia struct extending the `MatrixMF` base class from
 | Folder | Case Study | Description |
 |--------|-----------|-------------|
 | `models/birds/` | Birds | Poisson order statistic model with and without covariates |
-| `models/covid/` | COVID-19 | Poisson order statistic model for cumulative counts; includes `ablation/` subfolder with ablation study variants |
+| `models/covid/` | COVID-19 | `covid.jl`, the Section 7.2 model for cumulative counts. The revision-1 ablation variants produce no float in this draft and are archived under `covid_old/` |
 | `models/flights/` | Flights | Air travel times: `flights.jl` (median-of-$D_k$ Poisson), `flights_NB.jl` (negative binomial parent, fixed $D$) and `flights_STAR.jl` (the STAR competitor). All three put a hierarchical prior on the route-level parameter |
 | `models/genes/` | Genes | Negative binomial order statistic model for RNA-seq counts |
 | `models/other_models/` | Sections 6.2, 6.3 | Univariate order statistic models and the Poisson / NB factorization baselines |
@@ -115,13 +115,25 @@ Each model is defined as a Julia struct extending the `MatrixMF` base class from
 
 ## Analysis Scripts
 
-Scripts in `analysis/` run the models and summarize their output:
+The code is split by what it does, not by which study it belongs to.
 
+**`analysis/` PRODUCES run output.** One campaign script per study, each carrying the
+paper's configuration as its own defaults, so a bare invocation reproduces a cell:
+
+- `analysis/flights/runflights.jl` — Section 7.1, held-out evaluation
+- `analysis/covid/runcovid.jl` — Section 7.2, one chain per invocation
 - `analysis/synthetic/` — the Section 6 and Appendix D simulation studies
-- `analysis/birds/` — full model run (covariates and no covariates), held-out evaluation (no covariates)
-- `analysis/covid/` — full model run, held-out evaluation, and `summarize_covid.jl` for the Section 7.2 and Appendix E tables
-- `analysis/flights/` — held-out evaluation and `summarize_flights.jl` for the Section 7.1 and Appendix E tables
-- `analysis/genes/` — full model run
+- `analysis/birds/`, `analysis/genes/` — full model runs
+
+**`summary/` READS run output and writes a draft artifact** — every table generator and
+figure-panel script, mirroring the same study layout, plus `summary/data_summary.jl` for
+the statistics quoted in prose and `summary/figures_env/` for the plotting environment.
+`reproduce/make_tables.sh` and `reproduce/make_figures.sh` drive it.
+
+**`cluster/` schedules the runs** and is not tracked. It holds the SLURM harness for all
+three campaigns — queue settings, node constraints, depot and quota workarounds for one
+particular cluster. Nothing in it is needed to reproduce anything, because the campaign
+scripts define the experiments themselves.
 
 Run scripts take command-line arguments in a standard order:
 
@@ -135,9 +147,13 @@ transformation to use for the STAR version (flights only).
 
 ### A note on the COVID case study
 
-The revision-2 held-out campaign is driven by
-`analysis/covid/revision2/cluster/run_diag_chain.jl`, not by
-`analysis/covid/runcovid_heldout.jl`. The newer driver evaluates the held-out likelihood
-inside the sweep loop and stores functionals rather than whole states, so its output has
-different key names; `summarize_covid.jl` reads that format. `runcovid_heldout.jl` is kept
-for the revision-1 runs.
+The whole campaign runs from `analysis/covid/runcovid.jl`, one chain per invocation. Its
+defaults are the configuration of the reported grid, so `runcovid.jl <chainSeed>` needs no
+environment at all; the other two grids (the eps = 0.5 robustness arm and the iid-phi
+prior arm of Table E.3) are overrides, and its header lists them. Output lands in
+`output/covid/infogain_eps0/D<D>_mask<seed>/`, which `summarize_covid.jl` reads.
+
+It evaluates the held-out likelihood inside the sweep loop and stores functionals rather
+than whole states, so it writes different key names from the revision-1 driver
+(`runcovid_heldout.jl`, now archived under `analysis/covid/older_runcovid/` with the
+ablation drivers). `summarize_covid.jl` maps both.

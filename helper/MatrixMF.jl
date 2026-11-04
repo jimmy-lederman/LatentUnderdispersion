@@ -123,7 +123,7 @@ function fit(model::MatrixMF, data; nsamples=1000, nburnin=200, nthin=5, initial
     #
     # CAVEAT: a resumed chain is NOT bitwise identical to an uninterrupted one. The sampler
     # draws from per-task RNGs inside @threads loops and those cannot be captured, so this is
-    # crash recovery, not reproducibility. (The same caveat applies to run_diag_chain.jl's
+    # crash recovery, not reproducibility. (The same caveat applies to runcovid.jl's
     # own resume path.) The retained draws are still a valid sample from the chain either way.
     if !isnothing(ckptfile) && isfile(ckptfile) && filesize(ckptfile) > 0
         ck = JLD.load(ckptfile)

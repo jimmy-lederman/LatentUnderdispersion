@@ -145,7 +145,7 @@ end
 # conjugate step is near-self-confirming, so a burn-in-only schedule would leave p frozen
 # wherever the marginal step last put it, giving an artificially narrow dispersion posterior.
 # The comparison of these modes is archived under
-# analysis/flights/older_runflights/revision2/pmove/.
+# cluster/flights/pmove/.
 const P_MODE        = Symbol(get(ENV, "MEDNB_P_MODE", "mh10"))
 const P_MH_EVERY    = P_MODE === :mh10 ? 10 : 1
 const P_INIT_GRIDDY = parse(Int, get(ENV, "MEDNB_INIT_GRIDDY", "250"))

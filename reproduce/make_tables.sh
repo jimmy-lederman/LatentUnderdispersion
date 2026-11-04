@@ -23,8 +23,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 NO_DRAFT="${1:-}"
 
-FACTOR=analysis/synthetic/factor_model
-SPARSE=analysis/synthetic/factor_model/sparse_priors
+FACTOR=summary/synthetic/factor_model
+SPARSE=summary/synthetic/sparse_priors
 FAILED=()
 
 step() {
@@ -40,16 +40,16 @@ step() {
 }
 
 step "Dataset statistics quoted in the text" \
-  julia --project=. analysis/data_summary.jl
+  julia --project=. summary/data_summary.jl
 
 step "Section 6.3 / Appendix D.1  (Table 1, Table D.1, recovery)" \
-  python3 "$FACTOR/cluster/make_tables.py" --design B --diag-layout tall $NO_DRAFT
+  python3 "$FACTOR/make_tables.py" --design B --diag-layout tall $NO_DRAFT
 
 step "Appendix D.3  (Table D.3, sparse priors)" \
   python3 "$SPARSE/make_sparse_table.py" $NO_DRAFT
 
 step "Section 6.2  (Tables recovery_poisson, recovery_negbin)" \
-  julia --project=. analysis/synthetic/recovery/summarize_recovery.jl
+  julia --project=. summary/synthetic/recovery/summarize_recovery.jl
 
 # The flights samples are 629 MB and live in a .nosync directory so macOS does not upload
 # them to iCloud; it is still under output/, so the draft-write guard passes. Prefer it.
@@ -57,18 +57,18 @@ FLIGHTSDIR_DEFAULT=output/flights/revisionsamples
 [ -d output/flights/revisionsamples.nosync ] && FLIGHTSDIR_DEFAULT=output/flights/revisionsamples.nosync
 
 step "Section 7.1 / Table E.1  (flights_inforate, flights_compute)" \
-  env FLIGHTSDIR="$PWD/$FLIGHTSDIR_DEFAULT" julia --project=. analysis/flights/summarize_flights.jl
+  env FLIGHTSDIR="$PWD/$FLIGHTSDIR_DEFAULT" julia --project=. summary/flights/summarize_flights.jl
 
 # Only the LAST grid run here leaves its tables in draft/tables/, so the paper's grid goes
 # last. eps = 0.5 is run first for the robustness comparison in the printed output.
 for d in infogain infogain_eps0; do
   step "Section 7.2 / Tables E.2, E.4  (COVID, INFOGAINDIR=$d)" \
-    env INFOGAINDIR="$d" julia --project=. analysis/covid/summarize_covid.jl
+    env INFOGAINDIR="$d" julia --project=. summary/covid/summarize_covid.jl
 done
 
 # Table E.3 pairs two grids that differ only in the phi prior, so it has its own generator.
 step "Appendix E / Table E.3  (COVID phi-prior comparison)" \
-  julia --project=. analysis/covid/make_prior_table.jl
+  julia --project=. summary/covid/make_prior_table.jl
 
 echo
 echo "=============================================================="

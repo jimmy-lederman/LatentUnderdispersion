@@ -18,7 +18,7 @@ locally; no cluster.
 ```bash
 julia --project=. analysis/synthetic/recovery/run_recovery_poisson.jl   # D in {1,5,9}, mu = 50
 julia --project=. analysis/synthetic/recovery/run_recovery_negbin.jl    # p in {.25,.5,.75}, D = 3
-julia --project=. analysis/synthetic/recovery/summarize_recovery.jl
+julia --project=. summary/synthetic/recovery/summarize_recovery.jl
 ```
 
 Each driver takes an optional output directory; the default is
@@ -71,7 +71,7 @@ produces nothing in the paper and nothing in the draft cites it.
 ## factor_model/sparse_priors/ — Appendix D.3
 
 ```bash
-python3 analysis/synthetic/factor_model/sparse_priors/make_sparse_table.py
+python3 summary/synthetic/sparse_priors/make_sparse_table.py
 ```
 
 Six files, one path:

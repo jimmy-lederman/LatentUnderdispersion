@@ -43,13 +43,22 @@ Table generators live with the experiment that produces them, under `analysis/` 
 
 * **Section 7.1**, flights — `output/flights/revisionsamples/`, 5 masks x 4 chains x 8
   model configurations (160 runs).
-* **Section 7.2**, COVID — `output/covid/infogain/` and `output/covid/infogain_eps0/`.
+* **Section 7.2**, COVID — `output/covid/infogain_eps0/` for Tables E.2 and E.4,
+  `output/covid/infogain/` for the eps = 0.5 robustness column, and
+  `output/covid/infogain_iidphi/` for Table E.3.
 
-COVID has a SLURM driver under `analysis/covid/revision2/cluster/`, and it is the actual
-campaign driver, not a wrapper. Flights has none: `runflights_heldout.jl` takes all five
-knobs on the command line and a campaign is a loop over the grid documented in its header.
-The cluster harness that produced the published flights runs is archived under
-`analysis/flights/older_runflights/revision2/`.
+Both campaigns are one script taking its knobs on the command line or from the
+environment, with the paper's configuration as the default:
+
+```bash
+julia --project=. analysis/flights/runflights.jl <maskSeed> <chainSeed> <D> <type> <g>
+julia --project=. analysis/covid/runcovid.jl <chainSeed>
+```
+
+A campaign is a loop over the grid each script documents in its header. The COVID sbatch
+files under `cluster/covid/` schedule that loop and set the overrides
+for the two non-default grids; the flights cluster harness is archived under
+`cluster/flights/`.
 
 ## Figures
 

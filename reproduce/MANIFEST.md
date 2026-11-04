@@ -34,7 +34,7 @@ The grid behind all three:
 ```bash
 julia --project=. analysis/synthetic/recovery/run_recovery_poisson.jl
 julia --project=. analysis/synthetic/recovery/run_recovery_negbin.jl
-julia --project=. analysis/synthetic/recovery/summarize_recovery.jl
+julia --project=. summary/synthetic/recovery/summarize_recovery.jl
 ```
 
 Both drivers run locally in one process; they do not need the cluster.
@@ -44,13 +44,13 @@ Both drivers run locally in one process; they do not need the cluster.
 | float | status | how |
 |---|---|---|
 | `table:infofactor` (Table 1) | **generated** → `tables/factor_inforate.tex` | `make_tables.py --design B` |
-| `fig:factordata` (`figures/factorsfig.pdf`) | **generated** | `analysis/synthetic/factor_model/figures/make_factorfig.py` |
+| `fig:factordata` (`figures/factorsfig.pdf`) | **generated** | `summary/synthetic/factor_model/figures/make_factorfig.py` |
 | `table:factoress` (Table D.1) | **generated** → `tables/factor_diagnostics.tex` | `make_tables.py --design B --diag-layout tall` |
 | `table:sparseprior` (Table D.3) | **generated** → `tables/sparse_prior.tex` | `make_sparse_table.py` |
 
 ```bash
-python3 analysis/synthetic/factor_model/cluster/make_tables.py --design B --diag-layout tall
-python3 analysis/synthetic/factor_model/sparse_priors/make_sparse_table.py
+python3 summary/synthetic/factor_model/make_tables.py --design B --diag-layout tall
+python3 summary/synthetic/sparse_priors/make_sparse_table.py
 ```
 
 Inputs are the packed per-cell sweep `cluster/results_b.csv` (8000 cells) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),
@@ -74,7 +74,7 @@ regenerates the second. Every table above runs from a clone with no cluster acce
 
 | float | status | how |
 |---|---|---|
-| `table:info_flight` (Table 2) | **generated** → `tables/flights_inforate.tex` | `julia --project=. analysis/flights/summarize_flights.jl` |
+| `table:info_flight` (Table 2) | **generated** → `tables/flights_inforate.tex` | `julia --project=. summary/flights/summarize_flights.jl` |
 | `fig:flight_postpreds` (`figures/flights/flights_all_revision.pdf`) | **panels** → `figures/panels/flights/` | `flights/figures/export_panel_data.jl` then `make_panels.py` |
 | `table:flightcompute` (Table E.1) | **generated** → `tables/flights_compute.tex` | same command |
 | `table:info_flight_STAR` | — | commented out in the draft |
@@ -82,13 +82,13 @@ regenerates the second. Every table above runs from a clone with no cluster acce
 The held-out campaign that feeds it:
 
 ```bash
-julia --project=. analysis/flights/runflights_heldout.jl <maskSeed> <chainSeed> <D> <type> <g>
+julia --project=. analysis/flights/runflights.jl <maskSeed> <chainSeed> <D> <type> <g>
 ```
 
 over masks 101–105 and chains 1–4 — 8 arms, 160 runs. The script's header documents the
 grid and the two environment variables the timings in Table E.1 depend on
 (`JULIA_NUM_THREADS=1`, `FLIGHTS_DEDICATED=1`). No SLURM driver is needed; the one that
-produced the published runs is archived under `analysis/flights/older_runflights/revision2/`.
+produced the published runs is archived under `cluster/flights/`.
 Output lands in `output/flights/revisionsamples/`, which `summarize_flights.jl` reads.
 
 ## Section 7.2 and Appendix E — COVID
@@ -97,26 +97,38 @@ Output lands in `output/flights/revisionsamples/`, which `summarize_flights.jl` 
 |---|---|---|
 | `COVID_forecast` (`figures/covid/forecast10legend_revision.pdf`) | **panels** → `figures/panels/covid_forecast/` | `compile_figdata.jl` then `covid/figures/make_forecast_panels.py` |
 | `COVID_structure` (`figures/covid/structure_revision2.pdf`) | **panels** → `figures/panels/covid_structure/` | `compile_figdata.jl` then `covid/figures/make_structure_panels.py` |
-| `table:COVIDinfo` (Table E.2) | **generated** → `tables/covid_inforate.tex` | `julia --project=. analysis/covid/summarize_covid.jl` |
-| `table:COVIDprior` (Table E.3) | **generated** → `tables/covid_prior.tex` | `julia --project=. analysis/covid/make_prior_table.jl` — pairs two grids, so it is its own script |
+| `table:COVIDinfo` (Table E.2) | **generated** → `tables/covid_inforate.tex` | `julia --project=. summary/covid/summarize_covid.jl` |
+| `table:COVIDprior` (Table E.3) | **generated** → `tables/covid_prior.tex` | `julia --project=. summary/covid/make_prior_table.jl` — pairs two grids, so it is its own script |
 | `table:COVIDdiag` (Table E.4) | **generated** → `tables/covid_diagnostics.tex` | `summarize_covid.jl` |
 
-The revision-2 campaign is driven by `analysis/covid/revision2/cluster/run_diag_chain.jl`,
-**not** by `analysis/covid/runcovid_heldout.jl`. The two write different key names and the
-newer one evaluates the held-out likelihood inside the sweep loop and stores functionals
-rather than whole states; `summarize_covid.jl` maps the names and reads the newer format.
-`runcovid_heldout.jl` is kept for the revision-1 runs.
+The campaign is `analysis/covid/runcovid.jl`, one chain per invocation:
 
 ```bash
-INFOGAINDIR=infogain      julia --project=. analysis/covid/summarize_covid.jl   # eps = 0.5
-INFOGAINDIR=infogain_eps0 julia --project=. analysis/covid/summarize_covid.jl   # eps = 0
+julia -t <ncpus> --project=. analysis/covid/runcovid.jl <chainSeed>
+```
+
+over `DFIX` in {0,1,3,5,7,9}, `MASKSEED` in 101–105 and four chains — 120 cells. **Its
+defaults are the paper's configuration** (Q = 1, eps = 0, the hybrid sampler, 6000 sweeps
+with 3000 burn-in), so a bare invocation reproduces a cell of the reported grid and writes
+it to `output/covid/infogain_eps0/D<D>_mask<seed>/`, where `summarize_covid.jl` looks. The
+eps = 0.5 and iid-phi grids are overrides on the same script; the header lists them, and
+`revision2/cluster/` holds an sbatch per grid.
+
+It stores functionals rather than whole states, so its key names differ from the
+revision-1 driver `runcovid_heldout.jl` (archived under `analysis/covid/older_runcovid/`
+with the ablation drivers, which produce no float in this draft);
+`summarize_covid.jl` maps both.
+
+```bash
+INFOGAINDIR=infogain      julia --project=. summary/covid/summarize_covid.jl   # eps = 0.5
+INFOGAINDIR=infogain_eps0 julia --project=. summary/covid/summarize_covid.jl   # eps = 0
 ```
 
 Figure inputs, once a grid is in `output/covid/<dir>/`:
 
 ```bash
-julia --project=. analysis/covid/revision2/compile_figdata.jl output/covid/infogain_eps0 figdata/
-julia --project=. analysis/covid/revision2/export_structure_csv.jl
+julia --project=. summary/covid/compile_figdata.jl output/covid/infogain_eps0 figdata/
+julia --project=. summary/covid/export_structure_csv.jl
 ```
 
 ## Sections 1, 3, 4 and Appendix A — illustrative figures
@@ -173,12 +185,12 @@ an earlier pass. Building the panel from them puts the two arms' widths the wron
 round, which is a silent failure once it is a PDF — do not use them.
 
 `bash reproduce/make_figures.sh` runs what is ported. Six of the eight are Julia/Plots.jl
-and two are Python/plotly; the Julia drawing scripts run under `analysis/figures_env`, a
+and two are Python/plotly; the Julia drawing scripts run under `summary/figures_env`, a
 second environment carrying Plots, StatsPlots, Colors and LaTeXStrings so the main
 `Project.toml` that reviewers instantiate stays lean.
 
 The Section 6.3 figure is not in this set — it already has an end-to-end generator,
-`analysis/synthetic/factor_model/figures/make_factorfig.py`.
+`summary/synthetic/factor_model/figures/make_factorfig.py`.
 
 ## What is deliberately not here
 
@@ -195,7 +207,7 @@ Tables and figures are covered above. These are the numbers that appear only in 
 Design settings — sample sizes, priors, chain counts, `K`, `D_max` — are not listed: they
 are constants at the top of the run scripts and are reproducible by reading them.
 
-**Dataset statistics.** `julia --project=. analysis/data_summary.jl` recomputes every one
+**Dataset statistics.** `julia --project=. summary/data_summary.jl` recomputes every one
 from `data/`, printing the draft's claim beside each so a mismatch is visible. It covers
 the flights counts and dispersion indices (§7.1), the COVID matrix shape (§7.2), and the
 genes and birds shapes, sparsity and dispersion (Appendix E). **Three do not currently
