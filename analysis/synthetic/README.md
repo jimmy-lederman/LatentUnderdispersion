@@ -74,21 +74,20 @@ produces nothing in the paper and nothing in the draft cites it.
 python3 analysis/synthetic/factor_model/sparse_priors/make_sparse_table.py
 ```
 
-Eight files, one path:
+Six files, one path:
 
 | file | what |
 |---|---|
 | `make_sparse_data.jl` | generates the sparse DGP, 25 seeds (writes to `output/`) |
 | `sparse_lib.jl` | the fit library: builds each model at concentration `a = c` |
 | `run_task_sparse.jl` + `submit_sparse.sbatch` | the grid |
-| `submit_a1.sbatch` | the `a = 1` re-run |
 | `make_sparse_table.py` | Table D.3 |
-| `results_b.csv`, `results_b_a1_closedform.csv` | the two grids, packed |
+| `results_b.csv` | the grid, packed |
 
-Both packed grids are needed. `results_b_a1_closedform` looks superseded and is not:
-the `a = 1` re-run landed on faster nodes, and `make_sparse_table.py` uses MH at `a = 1`
-as a hardware probe to correct the two wall-clock columns, because MH accepts 100% of its
-proposals there and so reproduces the conjugate sampler's ESS to within 0.1%.
+`submit_sparse.sbatch` pins `--constraint=a100`. Table D.3's two wall-clock columns are
+meaningless across node classes — the spread between classes exceeds the spread between
+the samplers being compared — so the whole grid has to be measured on one class. Run it
+unpinned and the timings are not reportable.
 
 The table reports the `SparsePois` dataset only. The generator can also write a
 higher-count twin and a well-specified "matched" design; neither appears in the paper, and

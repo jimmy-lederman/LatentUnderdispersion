@@ -9,23 +9,15 @@ the same idiom as the Section 6.3 tables. The transposed alternative (concentrat
 rows, four metrics per model) needs 17 columns and does not fit the text block.
 
 Every row runs its OWN sampler at every concentration, a = c = 1 included. That needed a
-fix and a re-run: STARMFNNsparse.jl used to short-circuit BOTH :slice and :mh to the
+fix in STARMFNNsparse.jl, which used to short-circuit BOTH :slice and :mh to the
 closed-form truncated-normal draw at a = 1, so that column reported the conjugate sampler
-under their names. Only :exact does that now, and SLURM 1792592 re-measured the 150 a = 1
-STAR cells with each kernel actually running (submit_a1.sbatch). The superseded cells are
-kept in results_b_a1_closedform/.
+under their names. Only :exact does that now, so a fresh run of submit_sparse.sbatch
+measures every cell with the sampler it is named for.
 
-NODE CORRECTION. That re-run landed on nodes faster than the main grid (SLURM 1792031),
-which matters for the two wall-clock columns. MH at a = 1 accepts 100% of its proposals and
-reproduces the conjugate ESS to within 0.1%, so its cost there is sampler-invariant and
-serves as a hardware probe; the ratio of its new to old wall-clock puts the re-run at about
-1.14x the per-core speed of the main grid. The a = 1 STAR timings are divided by that
-factor so the row is internally comparable. The probe is conservative: the re-run's MH does
-strictly MORE work per update than the closed form it is compared against (it proposes and
-evaluates an accept ratio before accepting every time) and was still faster, so the true
-hardware gap is at least this large and the correction understates the collapse. Pass
---raw-time to print uncorrected timings. ESS and Rhat are machine-independent and are never
-touched by any of this.
+TIMING IS COMPARABLE ONLY BECAUSE THE GRID IS PINNED. The two wall-clock columns are
+meaningless across node classes -- the spread between classes exceeds the spread between
+the samplers being compared -- so submit_sparse.sbatch pins --constraint=a100 and every
+cell is measured on one class. If you run it without that, do not report the timings.
 
 Rhat is the per-fit MEDIAN over the 400 mu_ij entries, averaged over replicates -- NOT the
 max, which is an extreme order statistic dominated by a few near-zero cells. Reporting the
@@ -34,7 +26,7 @@ per-fit median over the same entries. ESS/s is a RATIO OF MEANS (mean ESS over m
 wall-clock), so that it agrees with the two columns a reader will divide, matching
 cluster/make_tables.py.
 
-usage: python3 make_sparse_table.py [--no-draft] [--closed-form-a1] [--raw-time] [--rhat-max]
+usage: python3 make_sparse_table.py [--no-draft] [--rhat-max]
 """
 import glob, os, re, sys
 import pandas as pd
@@ -56,51 +48,39 @@ ACS = [1.0, 0.5, 0.25, 0.1, 0.05, 0.01]
 ITERS = 40000          # 4 chains x (5000 + 5000); asserted against the data below
 DS = "SparsePois"      # the higher-count twin, SparsePoisHi, is described in the text
 
-CLOSED_FORM_A1 = "--closed-form-a1" in sys.argv
-RAW_TIME = "--raw-time" in sys.argv
 RHAT_COL = "rhat_max" if "--rhat-max" in sys.argv else "rhat_med"
 
 
 def load():
-    dirs = ["results_b", "results_b_a1_closedform"] if CLOSED_FORM_A1 else ["results_b"]
+    """The grid: one row per (dataset, model, concentration, seed).
+
+    Exploded (one single-row CSV per cell, the restartable form a SLURM array writes)
+    or packed by reproduce/pack_results.py, which is what the repository ships. The
+    exploded directory wins when it is present. The filename fields the exploded branch
+    parses out are redundant -- dataset, model, ac and seed are columns in every row --
+    so the packed branch reads them straight off the frame.
+    """
     rows = []
-    for d in dirs + (["results_b_a1_closedform"] if not CLOSED_FORM_A1 else []):
-        files = glob.glob(f"{SWEEP}/{d}/*.csv")
-        if files:
-            for f in files:
-                m = re.match(r"(SparsePois|SparsePoisHi)_(.+)_([0-9.]+)_(\d+)$", f.split("/")[-1][:-4])
-                x = pd.read_csv(f)
-                x["ds"], x["m"], x["src"] = m.group(1), m.group(2), d
-                rows.append(x)
-            continue
-        # Packed form, written by reproduce/pack_results.py: the 1500 + 150 single-row CSVs
-        # of this grid concatenated into one file, which is what the repository ships. The
-        # filename fields this loop parses out are all redundant -- dataset, model, ac and
-        # seed are columns in every row as well -- so ds/m come straight off the frame and
-        # src is the sweep the packed file is. The exploded directory still wins when it is
-        # there, so a machine that ran the grid behaves exactly as before.
-        packed = f"{HERE}/{d}.csv"
+    files = glob.glob(f"{SWEEP}/results_b/*.csv")
+    if files:
+        for f in files:
+            m = re.match(r"(SparsePois|SparsePoisHi)_(.+)_([0-9.]+)_(\d+)$", f.split("/")[-1][:-4])
+            x = pd.read_csv(f)
+            x["ds"], x["m"] = m.group(1), m.group(2)
+            rows.append(x)
+    else:
+        packed = f"{HERE}/results_b.csv"
         if os.path.isfile(packed):
             x = pd.read_csv(packed)
-            x["ds"], x["m"], x["src"] = x["dataset"], x["model"], d
+            x["ds"], x["m"] = x["dataset"], x["model"]
             rows.append(x)
     if not rows:
-        sys.exit(f"no result CSVs under {SWEEP}/ or packed beside {HERE}/")
+        sys.exit(f"no result CSVs under {SWEEP}/results_b/ or packed beside {HERE}/")
     return pd.concat(rows)
 
 
-def node_factor(d, ds):
-    """New / old wall-clock for MH at a = 1: sampler-invariant there, so it reads hardware."""
-    sel = lambda src: d[(d.ds == ds) & (d.m == "starnn_mh_sqrt") & (d.ac == 1.0)
-                        & (d.src == src)].time_s.mean()
-    new, old = sel("results_b"), sel("results_b_a1_closedform")
-    return new / old if (new == new and old == old) else 1.0
-
-
 def main():
-    d = load()
-    grid = d[d.src == ("results_b_a1_closedform" if CLOSED_FORM_A1 else "results_b")] \
-        if CLOSED_FORM_A1 else d[d.src == "results_b"]
+    grid = load()
     want = {(DS, key, a) for key, _ in MODELS for a in ACS}
     missing = sorted(want - set(grid.groupby(["ds", "m", "ac"]).groups))
     if missing:
@@ -110,14 +90,11 @@ def main():
     assert len(n) == 1, f"ragged grid: {n}"
     assert set(grid.iters.unique()) == {ITERS}, f"budget differs: {grid.iters.unique()}"
 
-    off = 1.0 if (RAW_TIME or CLOSED_FORM_A1) else node_factor(d, DS)
     x = grid[grid.ds == DS]
 
     def cell(key, a):
         c = x[(x.m == key) & (x.ac == a)]
         t = c.time_s.mean()
-        if key.startswith("starnn") and a == 1.0:
-            t /= off                      # express on the main grid's hardware
         return c.essmu_bulk.mean(), c[RHAT_COL].mean(), t, c.rhat_frac_bad.mean()
 
     def fmt_ess(v, bad):
@@ -147,7 +124,7 @@ def main():
 
     print(tex)
     print(f"# {n[0]} replicates/cell; Rhat = {RHAT_COL}; "
-          f"a=1 STAR timings {'RAW' if off == 1.0 else f'/{off:.3f} (node correction)'}")
+          "timings as measured")
     if "--no-draft" not in sys.argv:
         open(DRAFT, "w").write(tex)
         print("-> draft/tables/sparse_prior.tex")

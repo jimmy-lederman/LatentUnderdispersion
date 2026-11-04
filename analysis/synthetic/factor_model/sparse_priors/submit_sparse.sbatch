@@ -6,6 +6,13 @@
 #SBATCH --mem-per-cpu=8000
 #SBATCH --time=04:00:00
 #SBATCH --partition=general
+# PIN THE HARDWARE. Table D.3 reports wall-clock -- seconds per 1000 iterations and
+# ESS/s -- so a cell that lands on a faster node reads as a faster sampler. Unpinned,
+# the spread between node classes here exceeds the spread between the samplers being
+# compared, which is the same reason the Section 7.1 campaign pins a40 and the Section
+# 7.2 one refuses to report timing at all. a100 is the class with the most nodes on
+# this partition (9), so the array still fills.
+#SBATCH --constraint=a100
 #SBATCH --output=logs/sp_%a_%j.out
 #SBATCH --error=logs/sp_%a_%j.err
 #SBATCH --mail-user=jlederman@uchicago.edu
