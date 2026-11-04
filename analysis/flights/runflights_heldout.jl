@@ -1,3 +1,47 @@
+# Section 7.1 / Appendix E -- one held-out flights run.
+#
+#   julia --project=. analysis/flights/runflights_heldout.jl <maskSeed> <chainSeed> <D> <type> <g>
+#
+#   type 1 = MedPoisson, hierarchical mu   type 3 = MedPoisson, flat mu   type 5 = MedNB
+#   type 2 = STAR,       hierarchical mu   type 4 = STAR,       flat mu
+#   D = 0 infers D_k, D > 0 fixes it.      g: 1 = identity, 2 = sqrt.
+#
+# THE GRID THE PAPER REPORTS -- 8 arms x 5 masks (101-105) x 4 chains (1-4) = 160 runs:
+#
+#   0 1 0   MedPois hier, D_k inferred
+#   1 1 0   MedPois hier, D_k = 1      <- the baseline the gain is measured against
+#   3 1 0   MedPois hier, D_k = 3
+#   5 1 0   MedPois hier, D_k = 5
+#   7 1 0   MedPois hier, D_k = 7
+#   9 1 0   MedPois hier, D_k = 9
+#   0 2 2   STAR hier, g = sqrt
+#   9 5 0   MedNB, D_k = 9 fixed
+#
+# summarize_flights.jl holds this same list in CONFIGS/BASELINES/MASKS/CHAINS and is the
+# authority; the flat-mu arms (types 3 and 4) were dropped so every reported model carries
+# the hierarchical mu_k prior and the whole table comes from one commit.
+#
+# HOW THE REPORTED RUNS WERE MADE. Table E.1 reports wall-clock, so the run conditions are
+# part of the result:
+#
+#   JULIA_NUM_THREADS=1   every model single-threaded. The models thread different numbers
+#                         of loops, so multi-threaded timings are not comparable between
+#                         them. This is NOT the Julia default -- set it explicitly.
+#   FLIGHTS_DEDICATED=1   set only when the run had the machine to itself. Chains run
+#                         concurrently inflate wall-clock by 25-35%. The flag is recorded
+#                         in the .jld but summarize_flights.jl does NOT filter on it, so a
+#                         contended run will silently produce inflated timings in Table E.1.
+#                         Statistical results (samples, information gain, ESS) are unaffected.
+#
+# Runs are independent and each writes its own .jld, so a campaign is just a loop over the
+# grid above and is safe to resume -- re-running skips nothing, so delete or guard on the
+# output file if you restart. Output lands in output/flights/revisionsamples/, which
+# summarize_flights.jl reads to build Table 2 and Table E.1.
+#
+# The SLURM driver that produced the published runs is archived, unmaintained, under
+# analysis/flights/older_runflights/revision2/cluster/; it is specific to one cluster's
+# quota and node layout and is not needed to reproduce anything.
+
 println(Threads.nthreads())
 
 using CSV
@@ -174,7 +218,7 @@ params = [maskSeed,chainSeed,D,type,g]
 folder = joinpath(ROOTDIR, "output/flights/revisionsamples/")
 mkpath(folder)  #the samples subfolder itself, not just output/flights/
 # MedNB p-update variants write to distinct files so a comparison run cannot clobber the
-# campaign's (analysis/flights/revision2/pmove/). Empty tag = the default :mh10 sampler.
+# campaign's (archived under older_runflights/revision2/pmove/). Empty tag = default :mh10.
 ptag = (type == 5 && get(ENV, "MEDNB_P_MODE", "mh10") != "mh10") ? "_" * ENV["MEDNB_P_MODE"] : ""
 
 name = type == 1 ? "MedPoissonD$(D)" :

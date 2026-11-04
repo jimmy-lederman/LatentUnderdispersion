@@ -85,9 +85,11 @@ The held-out campaign that feeds it:
 julia --project=. analysis/flights/runflights_heldout.jl <maskSeed> <chainSeed> <D> <type> <g>
 ```
 
-over masks 101–105 and chains 1–4; see `analysis/flights/revision2/cluster/` for the
-SLURM driver. Output lands in `output/flights/revisionsamples/`, which
-`summarize_flights.jl` reads.
+over masks 101–105 and chains 1–4 — 8 arms, 160 runs. The script's header documents the
+grid and the two environment variables the timings in Table E.1 depend on
+(`JULIA_NUM_THREADS=1`, `FLIGHTS_DEDICATED=1`). No SLURM driver is needed; the one that
+produced the published runs is archived under `analysis/flights/older_runflights/revision2/`.
+Output lands in `output/flights/revisionsamples/`, which `summarize_flights.jl` reads.
 
 ## Section 7.2 and Appendix E — COVID
 

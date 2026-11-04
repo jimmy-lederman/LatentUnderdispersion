@@ -124,7 +124,7 @@ const PGRID = collect(0.03:0.04:0.95)
 #   :initgriddy the Appendix D.2 recipe: griddy p for the first MEDNB_INIT_GRIDDY sweeps,
 #               then the conjugate update alone
 #   :conj       nothing special: the conjugate Beta update on every sweep
-# The comparison lives in analysis/flights/revision2/pmove/.
+# The comparison is archived under analysis/flights/older_runflights/revision2/pmove/.
 const P_MODE      = Symbol(get(ENV, "MEDNB_P_MODE", "mh10"))
 const P_MH_EVERY  = P_MODE === :mh10 ? 10 : 1
 const P_INIT_GRIDDY = parse(Int, get(ENV, "MEDNB_INIT_GRIDDY", "250"))

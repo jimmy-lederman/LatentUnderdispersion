@@ -41,11 +41,15 @@ Table generators live with the experiment that produces them, under `analysis/` 
 
 ## What needs run output copied in first
 
-* **Section 7.1**, flights — `output/flights/revisionsamples/`, 5 masks x 4 chains x 9
-  model configurations.
+* **Section 7.1**, flights — `output/flights/revisionsamples/`, 5 masks x 4 chains x 8
+  model configurations (160 runs).
 * **Section 7.2**, COVID — `output/covid/infogain/` and `output/covid/infogain_eps0/`.
 
-Both campaigns have SLURM drivers under `analysis/*/revision2/cluster/`.
+COVID has a SLURM driver under `analysis/covid/revision2/cluster/`, and it is the actual
+campaign driver, not a wrapper. Flights has none: `runflights_heldout.jl` takes all five
+knobs on the command line and a campaign is a loop over the grid documented in its header.
+The cluster harness that produced the published flights runs is archived under
+`analysis/flights/older_runflights/revision2/`.
 
 ## Figures
 

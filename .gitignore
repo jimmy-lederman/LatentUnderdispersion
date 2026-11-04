@@ -48,8 +48,6 @@ analysis/synthetic/factor_model/qq_plots/
 analysis/synthetic/factor_model/pp_plots/
 analysis/synthetic/factor_model/factor_heatmaps/
 analysis/covid/revision2/cluster/logs/
-analysis/flights/revision2/cluster/logs/
-analysis/flights/revision2/hier_results/
 
 # The sparse-prior grids: ship the two Table D.3 is built from, as packed files, and none
 # of the superseded designs. results_b_a1_closedform is NOT superseded -- it is the
