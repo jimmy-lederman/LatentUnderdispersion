@@ -2,9 +2,9 @@
 #
 #   julia --project=. analysis/flights/runflights_heldout.jl <maskSeed> <chainSeed> <D> <type> <g>
 #
-#   type 1 = MedPoisson, hierarchical mu   type 3 = MedPoisson, flat mu   type 5 = MedNB
-#   type 2 = STAR,       hierarchical mu   type 4 = STAR,       flat mu
-#   D = 0 infers D_k, D > 0 fixes it.      g: 1 = identity, 2 = sqrt.
+#   type 1 = MedPoisson   type 2 = STAR   type 5 = MedNB    (all hierarchical in mu_k)
+#   D = 0 infers D_k, D > 0 fixes it.  MedNB is FIXED-D only, so type 5 needs D > 0.
+#   g: 1 = identity, 2 = sqrt (STAR only).
 #
 # THE GRID THE PAPER REPORTS -- 8 arms x 5 masks (101-105) x 4 chains (1-4) = 160 runs:
 #
@@ -130,10 +130,9 @@ datatrain = Dict{String,Any}(
     "route_n"=>route_n,
     "routes_N"=>routes_Ntrain)
 info = Dict("routes_R2"=>routes_R4[:,3:6], "routes_N"=>routes_Ntrain)
-# type 1 = MedPoisson, type 2 = STAR. Both use the hierarchical mu_k prior (referee 2(a)):
-# the prior on mu_k is learned across routes rather than fixed. Types 3 and 4 are the flat
-# priors of the original submission, kept so the hierarchical-vs-flat comparison is
-# reproducible.
+# Every model carries the hierarchical mu_k prior (referee 2(a)): the prior on mu_k is
+# learned across routes rather than fixed. The flat-prior variants of the original
+# submission are archived under models/flights/flights_old/revision2/.
 Dmax = 9
 # Hyperprior on the population rate of mu_k (and of r_k in the MedNB model).
 # E[b] = a0/b0 = 0.01, so E[mu] = a/E[b] = 100 -- the same prior mean as the submitted
@@ -146,28 +145,27 @@ Dmax = 9
 # and sum(mu) ~ 79,000, so the hyperprior contributes <1% of either parameter.
 a0 = 100.0; b0 = 10000.0
 c0 = 1.0; d0 = 1.0      # hyperprior on the population variance of mu_k (STAR)
-# D > 0 fixes D_k at that value: `constantinit` pins it, restored by fit after every sweep
-Dkw = D > 0 ? (constantinit=Dict("D_R"=>fill(D,R)),) : NamedTuple()
+# D > 0 fixes D_k at that value: `constantinit` pins it, restored by fit after every sweep.
+# flights_NB needs none of this -- D is a field of the model and there is no D update to
+# undo, which is also why it does not pay the ~6% per sweep the discarded update costs.
+Dkw = (type != 5 && D > 0) ? (constantinit=Dict("D_R"=>fill(D,R)),) : NamedTuple()
 
 if type == 1
-    include(joinpath(ROOTDIR, "models/flights/flights_hier.jl"))
-    model = flights_hier(Ntrain, M, R, Dmax, a, a0, b0, alpha, beta)
-elseif type == 2
-    include(joinpath(ROOTDIR, "models/flights/flights_STAR_hier.jl"))
-    model = flights_STAR_hier(Ntrain, M, R, alpha, beta, tau2, c0, d0, gforwards[g], gbakwards[g])
-elseif type == 3
     include(joinpath(ROOTDIR, "models/flights/flights.jl"))
-    model = flights(Ntrain, M, R, Dmax, a, b, alpha, beta)
-elseif type == 4
+    model = flights(Ntrain, M, R, Dmax, a, a0, b0, alpha, beta)
+elseif type == 2
     include(joinpath(ROOTDIR, "models/flights/flights_STAR.jl"))
-    model = flights_STAR(Ntrain, M, R, alpha, beta, tau2, gforwards[g], gbakwards[g])
+    model = flights_STAR(Ntrain, M, R, alpha, beta, tau2, c0, d0, gforwards[g], gbakwards[g])
 elseif type == 5
-    # median-of-D Negative Binomial, D_k inferred. Initialised from its own prior like
-    # every other model -- the concentrated hyperprior above is what makes that work.
-    include(joinpath(ROOTDIR, "models/flights/flights_mednb.jl"))
-    model = flights_mednb(Ntrain, M, R, Dmax, a, a0, b0, alpha, beta, 1.0, 1.0)
+    # median-of-D Negative Binomial at FIXED D: dispersion is f(D)/p, so D and p are only
+    # jointly identified and p carries dispersion continuously. Initialised from its own
+    # prior like every other model -- the concentrated hyperprior above makes that work.
+    D > 0 || error("type 5 (MedNB) is fixed-D: pass D > 0, not D = $D")
+    include(joinpath(ROOTDIR, "models/flights/flights_NB.jl"))
+    model = flights_NB(Ntrain, M, R, D, a, a0, b0, 1.0, 1.0)
 else
-    error("unknown type $type (1=MedPois hier, 2=STAR hier, 3=MedPois flat, 4=STAR flat, 5=MedNB)")
+    error("unknown type $type (1=MedPois, 2=STAR, 5=MedNB; the flat-prior types 3 and 4 " *
+          "are archived under models/flights/flights_old/revision2/)")
 end
 
 # warm up the JIT so compile time is not inside the timed fit
@@ -179,7 +177,7 @@ t = @elapsed samples = fit(model, datatrain; nsamples=Nsamples, nburnin=nbunrin,
 
 samplesnew = type == 5 ?
     [Dict("r_R"=>s["r_R"], "p_R"=>s["p_R"], "D_R"=>s["D_R"]) for s in samples] :
-    (type == 1 || type == 3) ?
+    type == 1 ?
         [Dict("U_R"=>s["U_R"], "D_R"=>s["D_R"]) for s in samples] :
         [Dict("U_R"=>s["U_R"], "sigma2_R"=>s["sigma2_R"]) for s in samples]
 
@@ -187,11 +185,9 @@ samplesnew = type == 5 ?
 # This is the input to both the information gain in Table 2 and the ESS diagnostics, so it
 # is computed once here and saved rather than recomputed from `samples` for every chain.
 # The full model (all N rows) is used because the fitted state is route-level.
-modelfull = type == 1 ? flights_hier(N, M, R, Dmax, a, a0, b0, alpha, beta) :
-            type == 2 ? flights_STAR_hier(N, M, R, alpha, beta, tau2, c0, d0, gforwards[g], gbakwards[g]) :
-            type == 3 ? flights(N, M, R, Dmax, a, b, alpha, beta) :
-            type == 5 ? flights_mednb(N, M, R, Dmax, a, a0, b0, alpha, beta, 1.0, 1.0) :
-                        flights_STAR(N, M, R, alpha, beta, tau2, gforwards[g], gbakwards[g])
+modelfull = type == 1 ? flights(N, M, R, Dmax, a, a0, b0, alpha, beta) :
+            type == 2 ? flights_STAR(N, M, R, alpha, beta, tau2, c0, d0, gforwards[g], gbakwards[g]) :
+                        flights_NB(N, M, R, D, a, a0, b0, 1.0, 1.0)
 route_idx_full = [findall(routes_N .== r) for r in 1:R]
 datafull = Dict{String,Any}("Y_NM"=>Y_NM, "route_idx"=>route_idx_full,
                             "route_n"=>[length(route_idx_full[r]) for r in 1:R],
@@ -222,9 +218,7 @@ mkpath(folder)  #the samples subfolder itself, not just output/flights/
 ptag = (type == 5 && get(ENV, "MEDNB_P_MODE", "mh10") != "mh10") ? "_" * ENV["MEDNB_P_MODE"] : ""
 
 name = type == 1 ? "MedPoissonD$(D)" :
-       type == 2 ? "STARg$(g)" :
-       type == 3 ? "MedPoissonFlatD$(D)" :
-       type == 5 ? "MedNBD$(D)$(ptag)" : "STARFlatg$(g)"
+       type == 2 ? "STARg$(g)" : "MedNBD$(D)$(ptag)"
 save(folder*"$(name)mask$(maskSeed)chain$(chainSeed).jld",
      "params", params,                 # [maskSeed, chainSeed, D, type, g]
      "samples", samplesnew,

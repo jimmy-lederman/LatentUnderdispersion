@@ -13,7 +13,8 @@
 #
 #   * the notebook included models/flights_final/flights_final.jl and a separate
 #     flights3base.jl for the D = 1 arm. Neither path exists any more, and both are in the
-#     untracked flights_old/. The tracked models/flights/flights.jl defines
+#     untracked flights_old/. The tracked models/flights/flights.jl (now the hierarchical
+#     model, which carries the same likelihood) defines
 #     sample_likelihood(model, mu, D, n) which already returns a Poisson draw when D = 1,
 #     so ONE model serves both arms. Checked against the notebook: it drew the baseline
 #     from flightsbase with D pinned to 1, which is the same distribution.
@@ -70,7 +71,10 @@ function main()
     rof = Dict(p => i for (i, p) in enumerate(pairs))
     R = length(pairs)
 
-    model = flights(N, 1, R, 9, 20.0, 100.0, 1.0, 1.0)
+    # the model object is only a dispatch carrier here: sample_likelihood reads mu and D
+    # off the stored draws and touches none of the hyperparameters. They are the driver's
+    # values (a = 1, a0 = 100, b0 = 10000) so the call is not inventing a different prior.
+    model = flights(N, 1, R, 9, 1.0, 100.0, 10000.0, 1.0, 1.0)
     colors = ColorSchemes.tol_light
     alpha_plot = 0.75
     p = plot(layout = (1, 3), size = (700, 300), left_margin = 7mm, bottom_margin = 8mm, dpi = 1000)

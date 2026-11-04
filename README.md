@@ -99,7 +99,7 @@ Each model is defined as a Julia struct extending the `MatrixMF` base class from
 |--------|-----------|-------------|
 | `models/birds/` | Birds | Poisson order statistic model with and without covariates |
 | `models/covid/` | COVID-19 | Poisson order statistic model for cumulative counts; includes `ablation/` subfolder with ablation study variants |
-| `models/flights/` | Flights | Poisson order statistic model for air travel times |
+| `models/flights/` | Flights | Air travel times: `flights.jl` (median-of-$D_k$ Poisson), `flights_NB.jl` (negative binomial parent, fixed $D$) and `flights_STAR.jl` (the STAR competitor). All three put a hierarchical prior on the route-level parameter |
 | `models/genes/` | Genes | Negative binomial order statistic model for RNA-seq counts |
 | `models/other_models/` | Sections 6.2, 6.3 | Univariate order statistic models and the Poisson / NB factorization baselines |
 | `models/STARmodels/` | Section 6.3 | STAR baselines, including the non-negative variants added in revision 2 |
