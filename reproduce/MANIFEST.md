@@ -50,7 +50,7 @@ Both drivers run locally in one process; they do not need the cluster.
 
 ```bash
 python3 analysis/synthetic/factor_model/cluster/make_tables.py --design B --diag-layout tall
-python3 analysis/synthetic/sparse_priors/make_sparse_table.py
+python3 analysis/synthetic/factor_model/sparse_priors/make_sparse_table.py
 ```
 
 Inputs are the packed per-cell sweep `cluster/results_b.csv` (8000 cells) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),

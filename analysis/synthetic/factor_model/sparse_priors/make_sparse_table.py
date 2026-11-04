@@ -43,8 +43,8 @@ HERE = __file__.rsplit("/", 1)[0]
 # Exploded per-cell grids live under output/, with every other run output; the PACKED
 # one-file-per-grid CSVs stay here beside the script, because those are what ships.
 SWEEP = os.environ.get("SWEEPDIR",
-                       f"{HERE}/../../../output/synthetic/sparse_priors")
-DRAFT = f"{HERE}/../../../draft/tables/sparse_prior.tex"
+                       f"{HERE}/../../../../output/synthetic/factor_model/sparse_priors")
+DRAFT = f"{HERE}/../../../../draft/tables/sparse_prior.tex"
 
 MODELS = [
     ("poisson",           r"Poisson"),

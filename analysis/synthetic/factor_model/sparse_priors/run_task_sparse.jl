@@ -12,7 +12,7 @@
 #
 # Completed cells are skipped, so resubmission after a failure is safe.
 #
-# Usage: julia --project=../../.. run_task_sparse.jl <task_id> <njobs>
+# Usage: julia --project=../../../.. run_task_sparse.jl <task_id> <njobs>
 
 include("sparse_lib.jl")
 using Random
@@ -24,7 +24,7 @@ const DSETS   = split(get(ENV, "DS", "SparsePois,SparsePoisHi"), ",")
 
 # Grid output lives under output/, with every other run output. SWEEPDIR overrides.
 const SWEEP = get(ENV, "SWEEPDIR",
-    abspath(joinpath(@__DIR__, "..", "..", "..", "output", "synthetic", "sparse_priors")))
+    abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model", "sparse_priors")))
 const OUTDIR  = joinpath(SWEEP, get(ENV, "OUTDIR", "results_b"))
 const NS      = parse(Int, get(ENV, "NS", "5000"))
 const NB      = parse(Int, get(ENV, "NB", "5000"))

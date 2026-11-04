@@ -21,7 +21,7 @@
 # blocks, columns of U on the simplex, CSVs with an R-style index column, U and
 # V stored K x N and K x M.
 #
-# Usage: WRITE=1 PREFIX=SparsePois NU=1 RATE=0.17 julia --project=../../.. make_sparse_data.jl [seeds...]
+# Usage: WRITE=1 PREFIX=SparsePois NU=1 RATE=0.17 julia --project=../../../.. make_sparse_data.jl [seeds...]
 # RATE=0.17 puts the count level at Y mean ~1.8 with ~69% zeros, matching both
 # the Section 6.3 dense data and the superseded fixed SparsePois matrix.
 # Default seeds are 1..25, one dataset per replicate (design B).

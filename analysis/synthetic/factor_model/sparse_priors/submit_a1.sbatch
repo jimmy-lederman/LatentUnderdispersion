@@ -34,6 +34,6 @@ export MODELS="starnn_slice_sqrt,starnn_slice,starnn_mh_sqrt"
 export ACS="1.0"
 
 echo "=== task ${SLURM_ARRAY_TASK_ID} on $(hostname), $(date) ==="
-"$HOME/.juliaup/bin/julia" --project=../../.. --threads=1 \
+"$HOME/.juliaup/bin/julia" --project=../../../.. --threads=1 \
     run_task_sparse.jl "${SLURM_ARRAY_TASK_ID}" 5
 echo "=== task ${SLURM_ARRAY_TASK_ID} done $(date) ==="

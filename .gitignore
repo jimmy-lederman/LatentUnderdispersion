@@ -54,12 +54,9 @@ analysis/flights/revision2/hier_results/
 # The sparse-prior grids: ship the two Table D.3 is built from, as packed files, and none
 # of the superseded designs. results_b_a1_closedform is NOT superseded -- it is the
 # hardware probe that corrects the two wall-clock columns.
-analysis/synthetic/sparse_priors/results/
-analysis/synthetic/sparse_priors/results 2/
-analysis/synthetic/sparse_priors/results_ceilbug/
-analysis/synthetic/sparse_priors/results_short2000/
-analysis/synthetic/sparse_priors/results_b/
-analysis/synthetic/sparse_priors/results_b_a1_closedform/
+# (the sparse grids themselves now live under output/, so these only matter if a run
+# writes beside the scripts by mistake)
+analysis/synthetic/factor_model/sparse_priors/results*/
 
 # Packed sweeps: one file per sweep instead of 8000, written by reproduce/pack_results.py.
 # make_tables.py and make_sparse_table.py read these when the exploded directory is absent.
@@ -129,8 +126,8 @@ revison_experiments/factorexperiment/data/*
 # Section 6.3 sparse-prior grids, packed
 # (the two .csv files are files, not the excluded directories of the same name, so the
 # "!analysis/**" include above already covers them -- listed here for findability)
-#   analysis/synthetic/sparse_priors/results_b.csv
-#   analysis/synthetic/sparse_priors/results_b_a1_closedform.csv
+#   analysis/synthetic/factor_model/sparse_priors/results_b.csv
+#   analysis/synthetic/factor_model/sparse_priors/results_b_a1_closedform.csv
 
 # Build output and scratch under the moved experiment trees. tables/ is where
 # make_tables.py writes its working copies before they are installed into draft/tables/;

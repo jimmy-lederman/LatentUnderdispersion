@@ -6,29 +6,29 @@
 # fall back to MH or slice for both updates. STAR-G is the control: its Gaussian
 # priors have no a or c, so it is unaffected by construction.
 #
-# Usage: julia --project=../../.. run_sparse_cells.jl <dataset> <model> <ac> <seed> [nsamples nburnin nchains]
+# Usage: julia --project=../../../.. run_sparse_cells.jl <dataset> <model> <ac> <seed> [nsamples nburnin nchains]
 #   dataset: SparseCMP | CMP
 #   model:   poisson | medpois | starnn_slice | starnn_mh | star_g
 
-include("../../../models/other_models/PoissonMF.jl")
-include("../../../models/other_models/OrderStatisticPoissonMFprior.jl")
-include("../../../models/STARmodels/STARMF.jl")
-include("../../../models/STARmodels/revision2/STARMFNNsparse.jl")
-include("../../../revison_experiments/mcmc_stuff.jl")
+include("../../../../models/other_models/PoissonMF.jl")
+include("../../../../models/other_models/OrderStatisticPoissonMFprior.jl")
+include("../../../../models/STARmodels/STARMF.jl")
+include("../../../../models/STARmodels/revision2/STARMFNNsparse.jl")
+include("../../../../revison_experiments/mcmc_stuff.jl")
 import MCMCDiagnosticTools as MCD      # qualified: mcmc_stuff.jl defines its own `ess`
 using CSV, DataFrames, Random, Statistics, LinearAlgebra, Printf, Combinatorics
 
 const HERE = @__DIR__
 # Grid output lives under output/, with every other run output. SWEEPDIR overrides.
 const SWEEP = get(ENV, "SWEEPDIR",
-    abspath(joinpath(@__DIR__, "..", "..", "..", "output", "synthetic", "sparse_priors")))
+    abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model", "sparse_priors")))
 
 DATA = Dict(
   "SparseCMP" => (joinpath(HERE, "data/SparseCMPfactor.csv"), joinpath(HERE, "data/SparseCMPU_NK.csv")),
   "SparsePois"=> (joinpath(HERE, "data/SparsePoisfactor.csv"), joinpath(HERE, "data/SparsePoisU_NK.csv")),
   "SparseHi"  => (joinpath(HERE, "data/SparseHifactor.csv"), joinpath(HERE, "data/SparseHiU_NK.csv")),
-  "CMP"       => (joinpath(HERE, "../../../revison_experiments/factorexperiment/data/CMPfactor.csv"),
-                  joinpath(HERE, "../../../revison_experiments/factorexperiment/data/CMPU_NK2.csv")))
+  "CMP"       => (joinpath(HERE, "../../../../revison_experiments/factorexperiment/data/CMPfactor.csv"),
+                  joinpath(HERE, "../../../../revison_experiments/factorexperiment/data/CMPU_NK2.csv")))
 
 readm(f) = Matrix(CSV.read(f, DataFrame))[1:end, 2:end]
 

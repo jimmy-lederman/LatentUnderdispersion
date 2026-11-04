@@ -11,7 +11,7 @@
 # (support 4 -> 2 -> 1 pushed R-hat 1.75 -> 2.06 -> 2.40). Holding counts fixed
 # keeps the experiment about sparsity rather than about information volume.
 #
-# Usage: julia --project=../../.. make_matched_data.jl [a ...]
+# Usage: julia --project=../../../.. make_matched_data.jl [a ...]
 
 using Random, Distributions, Printf, CSV, DataFrames, SpecialFunctions, Statistics
 

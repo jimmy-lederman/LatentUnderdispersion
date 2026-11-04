@@ -7,7 +7,7 @@ each generates its own data.
 |---|---|---|
 | `recovery/` | §6.2 | parameter recovery for univariate Poisson and negative binomial order statistic models |
 | `factor_model/` | §6.3, D.1–D.2 | the factor-model study: 4 data-generating processes x 8 models x 100 seeds |
-| `sparse_priors/` | D.3 | the cost of losing conjugacy under sparse priors |
+| `factor_model/sparse_priors/` | D.3 | the cost of losing conjugacy under sparse priors — same models and machinery, so it sits inside the factor-model experiment |
 
 ## recovery/ — Section 6.2
 
@@ -68,10 +68,10 @@ the first. The validation and investigation work behind the section — Geweke a
 Schein tests, the floor/ceil check, the capacity analysis — is kept out of this tree: it
 produces nothing in the paper and nothing in the draft cites it.
 
-## sparse_priors/ — Appendix D.3
+## factor_model/sparse_priors/ — Appendix D.3
 
 ```bash
-python3 analysis/synthetic/sparse_priors/make_sparse_table.py
+python3 analysis/synthetic/factor_model/sparse_priors/make_sparse_table.py
 ```
 
 Reads `results_b.csv` and `results_b_a1_closedform.csv`, both tracked. The second is **not**

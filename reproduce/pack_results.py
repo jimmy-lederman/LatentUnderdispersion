@@ -25,7 +25,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SYNTH   = os.path.join(ROOT, "analysis", "synthetic")
 CLUSTER = os.path.join(SYNTH, "factor_model", "cluster")
-SPARSE  = os.path.join(SYNTH, "sparse_priors")
+SPARSE  = os.path.join(SYNTH, "factor_model", "sparse_priors")
 DEFAULT = ([os.path.join(CLUSTER, d) for d in ("results_b",)]
            + [os.path.join(SPARSE, d) for d in ("results_b", "results_b_a1_closedform")])
 

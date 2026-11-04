@@ -24,7 +24,7 @@ cd "$(dirname "$0")/.."
 NO_DRAFT="${1:-}"
 
 FACTOR=analysis/synthetic/factor_model
-SPARSE=analysis/synthetic/sparse_priors
+SPARSE=analysis/synthetic/factor_model/sparse_priors
 FAILED=()
 
 step() {

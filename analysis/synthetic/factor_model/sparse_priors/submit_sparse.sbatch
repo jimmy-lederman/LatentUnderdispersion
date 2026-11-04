@@ -48,6 +48,6 @@ cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")}"
 mkdir -p logs results_b
 
 echo "=== task ${SLURM_ARRAY_TASK_ID} on $(hostname), $(date) ==="
-"$HOME/.juliaup/bin/julia" --project=../../.. --threads=1 \
+"$HOME/.juliaup/bin/julia" --project=../../../.. --threads=1 \
     run_task_sparse.jl "${SLURM_ARRAY_TASK_ID}" 10
 echo "=== task ${SLURM_ARRAY_TASK_ID} done $(date) ==="
