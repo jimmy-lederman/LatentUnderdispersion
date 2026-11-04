@@ -212,13 +212,6 @@ match** — see "Known gaps".
 
 ## Known gaps
 
-0. **Table D.3's a = 1 STAR-NN timings are on faster hardware than the rest of the row.**
-   Those cells came from a re-run that landed on nodes ~1.14x quicker per core. The
-   measurement is sound; it is not comparable with the five other concentrations beside
-   it, and it inflates the collapse the table documents — slice reads 48.8x against 42.7x
-   on matched hardware, MH 101x against 88x. `submit_sparse.sbatch` now pins
-   `--constraint=a100`, so one re-run of the grid (1500 cells, ~9 core-hours) settles it.
-
 1. **Two prose claims have no source at all.** §7.2's "2.5 minutes per 100 iterations" —
    `summarize_covid.jl` deliberately refuses to report timing, because the grid spans node
    classes and the spread between them exceeds the spread between arms, so this needs a
