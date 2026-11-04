@@ -118,10 +118,23 @@ MODELS = [("poisson", "Poisson"),
           ("starnnf_sqrt", r"STAR-NN \,\,$g(x)=\sqrt{x}$")]
 
 
+# Columns both tables need. cell_lib.jl writes all of them; a sweep run before the
+# diagnostics were folded into the cell writes the older essmu_med/rhatmu_max set instead.
+REQUIRED = ["inforate", "time_s", "essmu_bulk_med", "essmu_tail_med",
+            "rhatmu_rank_max", "essll_bulk", "essll_tail", "rhatll_rank"]
+
+
 def load(subdir):
     files = glob.glob(os.path.join(SWEEP, subdir, "*.csv"))
     if files:
-        return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+        df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+        missing = [c for c in REQUIRED if c not in df.columns]
+        if not missing:
+            return df
+        # The exploded sweep predates the merge, so it cannot answer for the
+        # diagnostics. Fall back to the packed file rather than fail on a column.
+        print(f"note: {subdir}/ is an older schema (missing {', '.join(missing)}); "
+              f"using the packed {subdir}.csv instead", file=sys.stderr)
     # Packed form. A sweep is 8000 one-row CSVs and the three design-B sweeps together are
     # 24,000 files, which is not a reasonable thing to put in a repository a reviewer has to
     # clone. reproduce/pack_results.py concatenates each sweep into <subdir>.csv -- identical
@@ -233,7 +246,7 @@ def inforate_table(df, rule, tol):
     return "\n".join(L)
 
 
-def diagnostics_wide(diag, base):
+def diagnostics_wide(m):
     """Transposed layout: models are ROWS, datasets become column groups.
 
     The stacked version runs 36 body rows, which overflows a float. Here each
@@ -241,8 +254,6 @@ def diagnostics_wide(diag, base):
     two functionals and the timing become three small tables instead of one
     long one -- the alternative would be 17+ columns, which is worse.
     """
-    m = diag.merge(base[["dataset", "model", "seed", "time_s"]],
-                   on=["dataset", "model", "seed"])
     short = {"GC": "GC", "CMP": "CMP", "Poisson": "Poisson", "NB": "NB"}
 
     def block(cols, fmts, aggs):
@@ -290,11 +301,13 @@ def diagnostics_wide(diag, base):
             "diagnostics_timing.tex": "\n".join(T)}
 
 
-def diagnostics_table(diag, base):
+def diagnostics_table(m):
     """All four data-generating processes in ONE tabular, separated by spanning
-    section rows, so the appendix carries a single float rather than four."""
-    m = diag.merge(base[["dataset", "model", "seed", "time_s"]],
-                   on=["dataset", "model", "seed"])
+    section rows, so the appendix carries a single float rather than four.
+
+    Takes the single sweep frame: since cell_lib.jl computes the diagnostics
+    alongside the information rate, timing and ESS arrive on the same row and
+    there is nothing to merge."""
     # Diagnostics are reported on the fitted means mu_ij only. The heldout
     # log-density columns were dropped: ell is a posterior mean of LOG densities
     # while the information rate is a log of posterior MEAN densities, so its ESS
@@ -367,9 +380,9 @@ def main():
     # file -- so there is no second frame to load and nothing to join on.
     if a.diag_layout == "wide":
         # wide emits one file per table so each can be its own float
-        tables.update(diagnostics_wide(base, base))
+        tables.update(diagnostics_wide(base))
     else:
-        tables["diagnostics.tex"] = diagnostics_table(base, base)
+        tables["diagnostics.tex"] = diagnostics_table(base)
 
     draft = os.path.normpath(DRAFT)
     if not a.no_draft and not os.path.isdir(draft):
