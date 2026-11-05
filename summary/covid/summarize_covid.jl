@@ -482,7 +482,7 @@ function write_tables()
                 "\\begin{tabular}{l" * "c"^length(have) * "}",
                 "\\toprule",
                 "model"], ["& " * c[3] for c in have[1:end-1]],
-                ["& " * have[end][3] * " \\\\", "\\midrule", "info gain \$(\\uparrow\$)"],
+                ["& " * have[end][3] * " \\\\", "\\midrule", "\$\\Delta\\shortoverline{\\textrm{LPPD}}\$ \$(\\uparrow\$)"],
                 cells[1:end-1], [cells[end] * " \\\\", "\\bottomrule", "\\end{tabular}"]))
         end
     end

@@ -349,7 +349,10 @@ function write_tables(results)
         "\\toprule",
         "model & " * join((c[4] for c in T2_COLS), " & ") * "\\\\",
         "\\midrule",
-        "IG \$(\\uparrow)\$ & " * join(cells, " &\n") * " \\\\",
+        # Notation follows 6_1_intro.tex: the reported quantity is the
+        # DIFFERENCE in average heldout LPPD against the baseline, which that
+        # section names Delta-LPPD-bar. It used to be called information gain.
+        "\$\\Delta\\shortoverline{\\textrm{LPPD}}\$ \$(\\uparrow)\$ & " * join(cells, " &\n") * " \\\\",
         "\\bottomrule",
         "\\end{tabular}"])
 

@@ -17,11 +17,16 @@ Usage:  python3 make_tables.py [--bold {paired,se}] [--tol T]
 SIGN CONVENTION. Julia's evaluateInfoRate() (helper/MatrixMF.jl) returns the
 mean heldout log predictive density -- it does NOT negate, despite the name --
 so the `inforate` column of results/*.csv is negative and higher is better.
-The paper defines the information rate as IR = -LPPD/n (Eq. eq:inforate):
-positive, in nats of average surprise, LOWER is better. We therefore keep all
-statistics (means, SEs, the paired bolding test) on the raw log density, where
-higher is better, and negate only when formatting the cell, so Table 1 reports
-the quantity the paper actually defines. Nothing else in this file negates.
+That is exactly the quantity 6_1_intro.tex now calls LPPD-bar (Eq.
+eq:inforate), so NOTHING IN THIS FILE NEGATES ANY MORE. The draft previously
+defined an information rate IR = -LPPD/n -- positive, nats of surprise, lower
+better -- and the final row negated to report it; that terminology is gone,
+the row prints LPPD-bar directly, and its values are now negative.
+
+NAMING. The body of the table is a paired DIFFERENCE against the best model,
+which 6_1_intro.tex calls Delta-LPPD-bar; it used to be called information
+gain. The two are the same number under a renaming, so no value changed with
+the relabel -- only the final row's sign did.
 
 BOLDING. Referee 1 point (d) objected that the old text read an ordering off
 differences well inside the noise, so the rule is explicit and stated in the
@@ -205,7 +210,7 @@ def inforate_table(df, rule, tol):
                          values="inforate")
 
     L = [r"\begin{tabular}{lcccc}", r"\toprule",
-         r"IG vs.\ best ($\uparrow$) & "
+         r"$\Delta\shortoverline{\textrm{LPPD}}$ vs.\ best ($\uparrow$) & "
          + " & ".join(h for _, h in DATASETS) + r" \\", r"\midrule"]
     width = max(len(lbl) for _, lbl in MODELS)
     for key, lbl in MODELS:
@@ -240,8 +245,13 @@ def inforate_table(df, rule, tol):
         best = sub.mean().idxmax()
         v = sub[best]
         hw = 2.0 * v.std(ddof=1) / np.sqrt(v.count())
-        ref.append(f"${-v.mean():.3f} \\pm {hw:.3f}$")
-    L.append(r"\emph{best model IR} ($\downarrow$) & " + " & ".join(ref) + r" \\")
+        # NOT negated. The row used to print the paper's IR = -LPPD and was
+        # labelled accordingly; 6_1_intro.tex now defines the reported quantity
+        # as LPPD-bar itself, higher better, so the values are negative here
+        # where they used to be positive.
+        ref.append(f"${v.mean():.3f} \\pm {hw:.3f}$")
+    L.append(r"\emph{best model} $\shortoverline{\textrm{LPPD}}$ ($\uparrow$) & "
+             + " & ".join(ref) + r" \\")
     L += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(L)
 
