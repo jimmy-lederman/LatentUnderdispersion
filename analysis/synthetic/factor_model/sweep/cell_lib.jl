@@ -28,7 +28,12 @@ using CSV, DataFrames
 using Combinatorics
 using Random
 using Statistics
-using MCMCDiagnosticTools
+# QUALIFIED, not `using`: mcmc_stuff.jl (included above) defines its own
+# ess(::AbstractVector; maxlag), so a bare `using` leaves that definition
+# winning in Main and every ess(A; kind=...) call below fails with a
+# MethodError. Julia warns about the clash at include time but the failure
+# only surfaces at the first cell.
+import MCMCDiagnosticTools as MCD
 # Sweep output lives under output/, with every other run output -- not beside this
 # script. SWEEPDIR overrides.
 const SWEEP = get(ENV, "SWEEPDIR",
@@ -52,17 +57,25 @@ function run_one(dataset::String, mname::String, seed::Int;
     # because run_task skips on the existence of results/<ds>_<model>_<seed>.csv
     # and the two designs share that filename, so a shared directory would merge
     # the two experiments silently.
-    @assert design in ("A", "B") "design must be \"A\" or \"B\", got $design"
+    #
+    # DESIGN C (revision 2): design B with the staircase support geometry from
+    # revision2_experiments/oblique_factors/cluster/make_datasets_stair.R.
+    # Separate data and results roots so it can never merge with B.
+    @assert design in ("A", "B", "C") "design must be \"A\", \"B\" or \"C\", got $design"
 
     if design == "A"
         datadir = joinpath(@__DIR__, "../../../../revison_experiments/factorexperiment/data")
         datafiles = Dict("CMP" => "CMPfactor.csv", "GC" => "GCfactor.csv",
                          "Poisson" => "Poisfactor.csv", "NB" => "NBfactor.csv")
         resroot = "results"
-    else
+    elseif design == "B"
         datadir = joinpath(SWEEP, "gen_data")
         datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
         resroot = "results_b"
+    else
+        datadir = get(ENV, "STAIRDATA", joinpath(SWEEP, "stair_data"))
+        datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
+        resroot = "results_stair"
     end
 
     mat = Matrix(CSV.read(joinpath(datadir, datafiles[dataset]), DataFrame))[1:end, 2:end]
@@ -122,18 +135,29 @@ function run_one(dataset::String, mname::String, seed::Int;
     # chains), hence the permute.
     A = permutedims(chain_mu, (1, 3, 2))
     L = permutedims(chain_ll, (1, 3, 2))
-    essmu_bulk = [ess(A[:, :, p:p]; kind = :bulk) for p in 1:size(A, 3)]
-    essmu_tail = [ess(A[:, :, p:p]; kind = :tail) for p in 1:size(A, 3)]
-    rhmu_rank  = [rhat(A[:, :, p:p]; kind = :rank) for p in 1:size(A, 3)]
-    fin(v) = (w = filter(isfinite, v); isempty(w) ? [NaN] : w)
+    essmu_bulk = [MCD.ess(A[:, :, p:p]; kind = :bulk) for p in 1:size(A, 3)]
+    essmu_tail = [MCD.ess(A[:, :, p:p]; kind = :tail) for p in 1:size(A, 3)]
+    rhmu_rank  = [MCD.rhat(A[:, :, p:p]; kind = :rank) for p in 1:size(A, 3)]
+    # A per-slice call returns a 1-ELEMENT VECTOR, not a scalar, so the
+    # comprehensions above build a Vector{Vector{Float64}}; filtering that with
+    # isfinite throws. Flatten before filtering. Likewise L has one parameter,
+    # so its diagnostics come back as 1-vectors that the %.1f formats below
+    # cannot take -- unwrap them with only().
+    fin(v) = (w = filter(isfinite, reduce(vcat, v; init = Float64[]));
+              isempty(w) ? [NaN] : w)
     essmu_bulk, essmu_tail, rhmu_rank = fin(essmu_bulk), fin(essmu_tail), fin(rhmu_rank)
-    essll_bulk = ess(L; kind = :bulk)
-    essll_tail = ess(L; kind = :tail)
-    rhll_rank  = rhat(L; kind = :rank)
+    scalarize(x) = x isa AbstractArray ? (isempty(x) ? NaN : only(x)) : x
+    essll_bulk = scalarize(MCD.ess(L; kind = :bulk))
+    essll_tail = scalarize(MCD.ess(L; kind = :tail))
+    rhll_rank  = scalarize(MCD.rhat(L; kind = :rank))
     ir = evaluateInfoRate(model, data, vcat(samples_lst...), mask=mask, verbose=false)
 
     # save posterior samples (Float32, chain-major: global index (ch-1)*NSAMPLES+s)
     # so metrics can be recomputed later without refitting. ~2-4 MB/cell.
+    # SAVESAMPLES=0 skips the ~2-4 MB/cell posterior dump. Default 1, so designs
+    # A and B behave exactly as before; design C uses it to keep only the arms
+    # whose factor recovery is actually scored.
+    if get(ENV, "SAVESAMPLES", "1") == "1"
     sampdir = joinpath(SWEEP, resroot, "samples")
     mkpath(sampdir)
     U_save = zeros(Float32, NCHAINS * NSAMPLES, N, K)
@@ -156,6 +180,7 @@ function run_one(dataset::String, mname::String, seed::Int;
         sampdict["scalar_" * k] = v
     end
     JLD.save(joinpath(sampdir, "$(dataset)_$(mname)_$(seed)_samples.jld"), sampdict, compress=true)
+    end
 
     outdir = joinpath(SWEEP, resroot)
     mkpath(outdir)

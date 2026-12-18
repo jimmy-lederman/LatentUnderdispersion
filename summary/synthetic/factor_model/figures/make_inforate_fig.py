@@ -152,7 +152,11 @@ COLOR = {"parent": "#999999", "orderstat": "#0072B2",
          "starg": "#E69F00" if STARG_AMBER else "#D55E00",
          "starnn": "#B2182B"}
 
-XLAB = "Average LPPD"
+# Matches the manuscript's notation (6_1_intro.tex, Eq. eq:inforate), where the bar
+# denotes the average over held-out points. The draft writes it with \shortoverline,
+# a \mkern-based tightened bar; mathtext parses neither \shortoverline nor \mkern, so
+# plain \overline stands in. Keep the symbol here in step with the draft macro.
+XLAB = r"$\overline{\mathrm{LPPD}}$"
 
 
 def load():
@@ -276,7 +280,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-draft", action="store_true",
                     help="write only beside this script, skip the draft copy")
+    # Revision 2 reruns the same 8x4 grid on the staircase design (results_stair.csv).
+    # Same columns, same sign convention, so only the path changes.
+    ap.add_argument("--csv", default=None,
+                    help="packed per-cell CSV to read instead of results_b.csv")
+    ap.add_argument("--out", default=None, help="output stem")
     a = ap.parse_args()
+    global CSV
+    if a.csv:
+        CSV = a.csv if os.path.isabs(a.csv) else os.path.join(os.getcwd(), a.csv)
 
     piv, nrep = load()
     print(f"{nrep} datasets per (DGP, model)")
@@ -304,7 +316,7 @@ def main():
         print(f"  {ds:<8} {len(bb)} ticks, tightest gap "
               f"{min(gaps):+.1f}px" if gaps else f"  {ds:<8} {len(bb)} ticks")
 
-    stem = os.path.join(HERE, "inforate_dots")
+    stem = a.out or os.path.join(HERE, "inforate_dots")
     fig.savefig(stem + ".pdf", bbox_inches="tight")
     fig.savefig(stem + ".png", dpi=200, bbox_inches="tight")
     print(f"wrote {stem}.{{pdf,png}}")
