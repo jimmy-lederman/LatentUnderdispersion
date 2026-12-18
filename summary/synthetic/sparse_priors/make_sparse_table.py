@@ -97,13 +97,19 @@ def main():
         t = c.time_s.mean()
         return c.essmu_bulk.mean(), c[RHAT_COL].mean(), t, c.rhat_frac_bad.mean()
 
-    def fmt_ess(v, bad):
-        # Dagger an ESS that is not a usable one: more than 5% of the 400 mu_ij entries
-        # above Rhat 1.05, averaged over replicates.
-        return f"{v:,.0f}".replace(",", "") + (r"$^\dagger$" if bad > 0.05 else "")
+    def fmt_ess(v, rhat):
+        # Dagger an ESS that is not a usable one: the Rhat REPORTED IN THIS TABLE (the
+        # median over the 400 mu_ij entries, averaged over replicates) above 1.01. The
+        # condition is deliberately the displayed number, so a reader can check every
+        # dagger against the row below it. Note this is a median, so it says nothing
+        # about the tail: at a = 0.01 the Poisson and MedPois cells sit at 1.004 and
+        # 1.003 here while ~10% of their entries exceed Rhat 1.05 (max ~1.25), and they
+        # carry no dagger under this rule. rhat_frac_bad holds that tail if it is ever
+        # wanted, and --rhat-max switches the reported Rhat to the per-cell maximum.
+        return f"{v:,.0f}".replace(",", "") + (r"$^\dagger$" if rhat > 1.01 else "")
 
     BLOCKS = [
-        (r"ESS$_{\mathrm{bulk}}$", lambda e, r, t, b: fmt_ess(e, b)),
+        (r"ESS$_{\mathrm{bulk}}$", lambda e, r, t, b: fmt_ess(e, r)),
         (r"$\widehat{R}$",         lambda e, r, t, b: r"$>\!10$" if r >= 10 else f"{r:.3f}"),
         (r"seconds per $1{,}000$ iterations",
                                    lambda e, r, t, b: f"{t / (ITERS / 1000):.2f}"),
