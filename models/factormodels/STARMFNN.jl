@@ -253,8 +253,13 @@ function update_U!(model::STARMFNN, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
                     end
                 end
             else  # :slice
-                f(x) = -A * x^2 / 2 + B * x + (a - 1) * (log(x) + log(s - x))
-                t = slice_bounded(f, clamp(told1, 1e-12 * s, s - 1e-12 * s), 0.0, s)
+                # `let` rebinds the captures: without it, defining this closure boxes
+                # A, B, a and s for the WHOLE function, so the :exact path above pays
+                # a dynamic-dispatch penalty for a branch it never takes (U 15x, V 9x).
+                t = let A = A, B = B, a = a, s = s
+                    f(x) = -A * x^2 / 2 + B * x + (a - 1) * (log(x) + log(s - x))
+                    slice_bounded(f, clamp(told1, 1e-12 * s, s - 1e-12 * s), 0.0, s)
+                end
             end
 
             U_NK[i1, k] = t
@@ -302,9 +307,11 @@ function update_V!(model::STARMFNN, U_NK, V_KM, Z_NM, Mu_NM, sigma2, drate=model
                     vnew = vold
                 end
             else  # :slice
-                f(x) = -A * x^2 / 2 + B * x + (c - 1) * log(x)
-                w = A > 0 ? max(sqrt(1 / A), 1e-8) : max(vold, 1.0)
-                vnew = slice_positive(f, max(vold, 1e-12), w)
+                vnew = let A = A, B = B, c = c, vold = vold   # see update_U!
+                    f(x) = -A * x^2 / 2 + B * x + (c - 1) * log(x)
+                    w = A > 0 ? max(sqrt(1 / A), 1e-8) : max(vold, 1.0)
+                    slice_positive(f, max(vold, 1e-12), w)
+                end
             end
 
             V_KM[k, j] = vnew

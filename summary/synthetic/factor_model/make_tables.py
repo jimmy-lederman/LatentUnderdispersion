@@ -89,8 +89,12 @@ DRAFT = os.path.join(HERE, "..", "..", "..", "draft", "tables")
 # Design A is the submitted (revision-1) sweep. Its driver scripts and its per-cell results
 # are not in this tree -- only design B is, which is what the paper reports -- so --design A
 # works solely if you point SWEEPDIR at an archive that still has the A sweeps.
+# Design C is the revision-2 staircase: Theta's three supports overlap (1-11, 6-18,
+# 14-20+1-6) and all four DGPs share one Theta base shape. Its cells carry the
+# diagnostics in the same row, so both slots point at the one directory.
 RESULTS_DIR = {"A": ("results", "results_diag"),
-               "B": ("results_b", "results_b_diag")}
+               "B": ("results_b", "results_b_diag"),
+               "C": ("results_stair.nosync", "results_stair.nosync")}
 
 # Every table in the paper lives in draft/tables/, one file per table, holding the tabular
 # environment and nothing else -- the float, caption and label stay in the section that
@@ -366,7 +370,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bold", choices=["paired", "se"], default="paired")
     ap.add_argument("--tol", type=float, default=0.0)
-    ap.add_argument("--design", choices=["A", "B"], default="A",
+    ap.add_argument("--design", choices=["A", "B", "C"], default="A",
                     help="A: results/ (splits of one matrix). "
                          "B: results_b/ (fresh dataset per seed).")
     ap.add_argument("--no-draft", action="store_true",
