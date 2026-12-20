@@ -1,14 +1,13 @@
-# One array task of the DESIGN B run: a freshly drawn dataset per seed
-# (gen/make_datasets_stair.R for the reported design C) rather than one fixed matrix per DGP. Loads
+# One array task of the Section 6.3 sweep: a freshly drawn dataset per seed
+# (gen/make_datasets_stair.R) rather than one fixed matrix per DGP. Loads
 # packages/models ONCE, then runs all of this task's cells in-process
 # (round-robin: cells task_id, task_id + njobs, ...). Skips completed cells;
 # a cell failure is logged and does not kill the task.
 #
-# Writes to results_b/ (run_one's design="B" branch), NEVER results/: the two
-# designs share the <dataset>_<model>_<seed>.csv naming, so a shared directory
-# would merge them invisibly.
+# Writes to results_stair/, which summary/pack_results.py packs into the
+# results_stair.csv the tables are built from.
 #
-# Usage: julia --project=../../../.. run_task_b.jl <task_id> <njobs>
+# Usage: julia --project=../../../.. run_task.jl <task_id> <njobs>
 
 include("cell_lib.jl")
 
@@ -23,8 +22,7 @@ MODELS = ["poisson", "medpois", "nb", "mednb", "star_id", "star_sqrt",
           "starnnf_id", "starnnf_sqrt"]
 
 # Shuffle so MODEL is decorrelated from position
-# in the task, and node-load drift does not bias the timing column. Distinct
-# stream from design A so the two campaigns do not run in lockstep.
+# in the task, and node-load drift does not bias the timing column.
 const ORDER = shuffle(MersenneTwister(20260913), collect(1:TOTAL))
 
 for cell in ORDER[task_id:njobs:TOTAL]
@@ -32,15 +30,15 @@ for cell in ORDER[task_id:njobs:TOTAL]
     seed = idx % NSEEDS_T + 1
     m = MODELS[(idx ÷ NSEEDS_T) % 8 + 1]
     ds = DATASETS[idx ÷ (NSEEDS_T * 8) + 1]
-    out = joinpath(SWEEP, "results_b", "$(ds)_$(m)_$(seed).csv")
+    out = joinpath(SWEEP, "results_stair", "$(ds)_$(m)_$(seed).csv")
     if isfile(out) && filesize(out) > 0
         println("skip $ds $m $seed (done)")
         continue
     end
-    println("--- cell $cell/$TOTAL: $ds $m seed $seed [design B]")
+    println("--- cell $cell/$TOTAL: $ds $m seed $seed")
     flush(stdout)
     try
-        run_one(ds, m, seed; design="B")
+        run_one(ds, m, seed)
     catch e
         msg = sprint(showerror, e)
         println("FAILED: $ds $m $seed: ", first(msg, 300))

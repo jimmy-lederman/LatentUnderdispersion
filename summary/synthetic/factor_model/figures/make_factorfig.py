@@ -7,12 +7,12 @@ Keynote version.
              of three, including the STAR-NN variant added in revision 2
 
 Everything derives from run output, so the figure cannot drift from the tables:
-  data   output/synthetic/factor_model/gen_data/CMP_Y_<seed>.csv        (design B)
-  truth  output/synthetic/factor_model/gen_data/CMP_U_NK_<seed>.csv     (design B)
+  data   output/synthetic/factor_model/stair_data/CMP_Y_<seed>.csv
+  truth  output/synthetic/factor_model/stair_data/CMP_U_NK_<seed>.csv
   fits   output/synthetic/factor_model/figsamples_b/CMP_<model>_<seed>_samples.jld
 
 Usage: python3 make_factorfig.py [seed] [A|B] [--no-draft]
-       (default: seed 1, design B; writes beside this script AND into
+       (default: seed 101; writes beside this script AND into
        draft/figures/factorsfig.pdf, which is what the paper includes)
 
 The .jld files are written by JLD.jl, which is HDF5 underneath, so h5py reads
@@ -108,39 +108,18 @@ from matplotlib.lines import Line2D
 
 NO_DRAFT = "--no-draft" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--no-draft"]
-SEED = int(ARGS[0]) if ARGS else 1
-DESIGN = ARGS[1].upper() if len(ARGS) > 1 else "B"
-assert DESIGN in ("A", "B", "C"), "design must be A, B or C"
+SEED = int(ARGS[0]) if ARGS else 101      # 101 is the seed the draft's figure shows
 DATASET = "CMP"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRAFT_FIGS = os.path.join(HERE, "..", "..", "..", "..", "draft", "figures")
 DRAFT_NAME = "factorsfig.pdf"
 
-# DESIGN A is the submitted experiment: one fixed matrix per DGP. Its CMP matrix
-# carries the factordata.Rmd orientation bug -- the CMP chunk omits the
-# `Y <- t(Y)` the other three chunks apply, so its ROWS index Phi while
-# CMPU_NK2.csv is Theta. Plotting loadings against that truth compares the wrong
-# axes; it is why design A's CMP cosine sat at 0.93-0.94 against 0.99 elsewhere.
-# DESIGN B redraws a dataset per seed with the transpose applied uniformly, so
-# truth and data agree by construction. The paper's tables are all design B, so
-# the figure defaults to B; pass "A" only to reproduce the submitted version.
-if DESIGN == "A":
-    # Design A data does not ship; this branch needs an archive that still has it.
-    DATADIR = os.path.join(HERE, "../../../../revison_experiments/factorexperiment/data")
-    SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/figsamples")
-    DATAFILE, TRUTHFILE = f"{DATASET}factor.csv", f"{DATASET}U_NK2.csv"
-elif DESIGN == "C":
-    # REVISION 2 staircase design: Theta's three supports overlap
-    # (1:11, 6:18, 14:20+1:6) and all four DGPs share one Theta base shape.
-    # Same per-seed structure as B, different data directory; samples come back
-    # from the cluster into a .nosync dir so iCloud leaves 16 GB of JLD alone.
-    DATADIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/stair_data")
-    SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/stair_samples.nosync")
-    DATAFILE, TRUTHFILE = f"{DATASET}_Y_{SEED}.csv", f"{DATASET}_U_NK_{SEED}.csv"
-else:
-    DATADIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/gen_data")
-    SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/figsamples_b")
-    DATAFILE, TRUTHFILE = f"{DATASET}_Y_{SEED}.csv", f"{DATASET}_U_NK_{SEED}.csv"
+# The staircase datasets from gen/make_datasets_stair.R, one per seed, with the
+# transpose applied uniformly so truth and data agree by construction. Samples come
+# back from the cluster into a .nosync directory so iCloud leaves 16 GB of JLD alone.
+DATADIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/stair_data")
+SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/stair_samples.nosync")
+DATAFILE, TRUTHFILE = f"{DATASET}_Y_{SEED}.csv", f"{DATASET}_U_NK_{SEED}.csv"
 
 # Panel (b), filled row-major into 2x3. Each COLUMN pairs a model with its
 # counterpart, so every vertical neighbour differs in exactly one thing:
@@ -345,7 +324,7 @@ VLIM = max([np.abs(Utrue).max()] + [np.abs(loadings[k]).max() for k, _, _ in PAN
 # STAR-G's column-sum rescaling fixes the SCALE but not the SHAPE: on some seeds
 # its mass piles onto a few rows, so after rescaling it still reaches several
 # times the truth's maximum and, through the shared bar, flattens every other
-# tile to near-white. Measured on design C: seed 22 leaves the other six tiles
+# tile to near-white. Measured: seed 22 leaves the other six tiles
 # 82% of the bar, seed 145 leaves them 23%.
 #
 # CLIP caps the bar at CLIP x the largest value among the truth and the five
@@ -418,8 +397,7 @@ fig.add_artist(Line2D([DIV, DIV], [0.05, 0.97], color="black", linewidth=3))
 fig.text(0.015, 0.035, "(a)", fontsize=FS_PANEL, va="bottom", ha="left")
 fig.text(DIV + 0.012, 0.035, "(b)", fontsize=FS_PANEL, va="bottom", ha="left")
 
-out = os.path.join(HERE, {"B": "factorsfig", "A": "factorsfig_A",
-                           "C": f"factorsfig_C_s{SEED}"}[DESIGN])
+out = os.path.join(HERE, f"factorsfig_s{SEED}")
 fig.savefig(out + ".pdf")
 fig.savefig(out + ".png", dpi=200)
 print("wrote", out + ".pdf")
@@ -429,9 +407,8 @@ print("wrote", out + ".pdf")
 # against draft/, not against this directory. Keeping the two in step by hand is
 # how the draft's copy came to be a month older than this script. Install it
 # here instead, exactly as make_inforate_fig.py does for the other Section 6.3
-# figure. Design A only reproduces the submitted figure for comparison and is
-# never what the draft shows, so it is not copied.
-if DESIGN == "B" and not NO_DRAFT:
+# figure.
+if not NO_DRAFT:
     dest = os.path.normpath(os.path.join(DRAFT_FIGS, DRAFT_NAME))
     if not os.path.isdir(os.path.dirname(dest)):
         raise SystemExit(f"draft figures dir not found: {dest}")

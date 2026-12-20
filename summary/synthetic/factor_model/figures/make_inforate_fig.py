@@ -5,14 +5,9 @@ Table 1 (draft/tables/factor_inforate.tex).
 Reads the same packed per-cell CSV that make_tables.py reads, so the figure and
 the table cannot disagree:
 
-    summary/synthetic/factor_model/results_stair.csv  (design C, the revision-2
-                                                       staircase: 4 DGPs x 8
-                                                       models x 250 datasets)
+    summary/synthetic/factor_model/results_stair.csv  (4 DGPs x 8 models x 250
+                                                       datasets)
 
-This defaulted to results_b.csv -- design B, the superseded November sweep --
-while make_tables.py was reporting design C, so the invariant above was false:
-the figure and Table 1 disagreed about which model wins on GC. Pass
---csv .../results_b.csv to rebuild the old one.
 
 Writes, as make_tables.py does for the tabulars, both beside this script and
 straight into the draft:
@@ -286,10 +281,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-draft", action="store_true",
                     help="write only beside this script, skip the draft copy")
-    # Revision 2 reruns the same 8x4 grid on the staircase design (results_stair.csv).
     # Same columns, same sign convention, so only the path changes.
     ap.add_argument("--csv", default=None,
-                    help="packed per-cell CSV to read instead of results_b.csv")
+                    help="packed per-cell CSV to read instead of results_stair.csv")
     ap.add_argument("--out", default=None, help="output stem")
     a = ap.parse_args()
     global CSV

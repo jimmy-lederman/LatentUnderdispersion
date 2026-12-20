@@ -3,8 +3,8 @@
 output. Nothing is transcribed by hand, so the paper cannot drift from the runs.
 
 Inputs (per-cell CSVs, one row each, 3200 cells = 4 datasets x 8 models x 100 seeds):
-  results_b/     one row per cell: info rate, timing, bulk/tail ESS and
-                 rank-normalized Rhat, all written by run_task_b.jl via cell_lib.jl
+  results_stair/ one row per cell: info rate, timing, bulk/tail ESS and
+                 rank-normalized Rhat, all written by run_task.jl via cell_lib.jl
   results_diag/  bulk/tail ESS and rank-normalized Rhat            (recompute_diag.jl)
 
 Outputs (tabular environments only -- wrap \\caption/\\label yourself):
@@ -79,22 +79,10 @@ OUT = os.path.join(SWEEP, "tables")
 # tables/; --no-draft skips the copy entirely.
 DRAFT = os.path.join(HERE, "..", "..", "..", "draft", "tables")
 
-# --design selects which campaign to read:
-#   A  results/     250 train/test splits of ONE fixed matrix per DGP
-#   B  results_b/   250 freshly drawn datasets (gen/make_datasets.R, not shipped)
-# Only ONE of these goes in the paper, but both are always written to tables/
-# under a design-suffixed name so they can be compared before choosing. The
-# draft copy is overwritten by whichever --design is passed, so the paper
-# always carries exactly one Table 1.
-# Design A is the submitted (revision-1) sweep. Its driver scripts and its per-cell results
-# are not in this tree -- only design B is, which is what the paper reports -- so --design A
-# works solely if you point SWEEPDIR at an archive that still has the A sweeps.
-# Design C is the revision-2 staircase: Theta's three supports overlap (1-11, 6-18,
-# 14-20+1-6) and all four DGPs share one Theta base shape. Its cells carry the
-# diagnostics in the same row, so both slots point at the one directory.
-RESULTS_DIR = {"A": ("results", "results_diag"),
-               "B": ("results_b", "results_b_diag"),
-               "C": ("results_stair", "results_stair")}
+# The sweep behind Table 1 and Table D.1: 250 freshly drawn datasets per DGP on the
+# staircase support geometry (gen/make_datasets_stair.R). Each cell carries its own
+# diagnostics in the same row, so there is one directory and nothing to join on.
+RESULTS = "results_stair"
 
 # Every table in the paper lives in draft/tables/, one file per table, holding the tabular
 # environment and nothing else -- the float, caption and label stay in the section that
@@ -172,9 +160,8 @@ def load(subdir):
                    f"{n} of {len(df)} rows have no {', '.join(holes[:3])}"
         print(f"note: {found}/ cannot answer for the diagnostics ({why}); "
               f"using the packed {subdir}.csv instead", file=sys.stderr)
-    # Packed form. A sweep is 8000 one-row CSVs and the three design-B sweeps together are
-    # 24,000 files, which is not a reasonable thing to put in a repository a reviewer has to
-    # clone. summary/pack_results.py concatenates each sweep into <subdir>.csv -- identical
+    # Packed form. A sweep is 8000 one-row CSVs, which is not a reasonable thing to put in
+    # a repository a reviewer has to clone. summary/pack_results.py concatenates each sweep into <subdir>.csv -- identical
     # rows and columns, just one file -- and that is what is tracked. The exploded directory
     # still wins when it is present, so nothing changes on a machine that ran the sweep.
     packed = os.path.join(HERE, subdir + ".csv")
@@ -409,9 +396,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bold", choices=["paired", "se"], default="paired")
     ap.add_argument("--tol", type=float, default=0.0)
-    ap.add_argument("--design", choices=["A", "B", "C"], default="A",
-                    help="A: results/ (splits of one matrix). "
-                         "B: results_b/ (fresh dataset per seed).")
     ap.add_argument("--no-draft", action="store_true",
                     help="write only to tables/, do not copy into the draft")
     ap.add_argument("--diag-layout", choices=["wide", "tall"], default="wide",
@@ -421,10 +405,9 @@ def main():
     a = ap.parse_args()
 
     os.makedirs(OUT, exist_ok=True)
-    res, res_diag = RESULTS_DIR[a.design]
-    base = load(res)
-    nrep = check_complete(base, res)
-    print(f"[design {a.design}] {len(base)} cells from {res}/, {nrep} replicates "
+    base = load(RESULTS)
+    nrep = check_complete(base, RESULTS)
+    print(f"{len(base)} cells from {RESULTS}/, {nrep} replicates "
           f"per (dataset, model); bold rule = {a.bold}, tol = {a.tol}",
           file=sys.stderr)
 
@@ -443,7 +426,7 @@ def main():
 
     for name, body in tables.items():
         stem, ext = os.path.splitext(name)
-        local = f"{stem}_{a.design}{ext}"          # e.g. inforate_A.tex
+        local = f"{stem}{ext}"
         with open(os.path.join(OUT, local), "w") as fh:
             fh.write(body + "\n")
         print(f"\n%%%%%%%% tables/{local} %%%%%%%%\n{body}")

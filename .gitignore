@@ -69,18 +69,20 @@ analysis/synthetic/factor_model/pp_plots/
 analysis/synthetic/factor_model/factor_heatmaps/
 
 # The sparse-prior grids: ship the two Table D.3 is built from, as packed files, and none
-# of the superseded designs. results_b_a1_closedform is NOT superseded -- it is the
-# hardware probe that corrects the two wall-clock columns.
+# of the superseded designs.
 # (the sparse grids themselves now live under output/, so these only matter if a run
 # writes beside the scripts by mistake)
 analysis/synthetic/factor_model/sparse_priors/results*/
 summary/synthetic/sparse_priors/results*/
 
-# Packed sweeps: one file per sweep instead of 8000, written by reproduce/pack_results.py.
+# Packed sweeps: one file per sweep instead of 8000, written by summary/pack_results.py.
 # make_tables.py and make_sparse_table.py read these when the exploded directory is absent.
-!summary/synthetic/factor_model/results_b.csv
-!summary/synthetic/factor_model/results_b_diag.csv
-!summary/synthetic/factor_model/results_b_cos.csv
+# Only the reported sweep ships. results_b.csv -- the superseded disjoint-support design,
+# whose generator and datasets are both gone from this tree -- does not.
+!summary/synthetic/factor_model/results_stair.csv
+summary/synthetic/factor_model/results_b.csv
+summary/synthetic/factor_model/results_b_diag.csv
+summary/synthetic/factor_model/results_b_cos.csv
 
 # The shared models are grouped by what they are, not by which file they started in:
 # models/factormodels/ is the Section 6.3 sweep's eight arms (Poisson, NB and their
@@ -121,11 +123,10 @@ revision2_experiments/
 #
 # factorexperiment/ does NOT ship. It holds factordata.Rmd and the 16 CSVs it wrote --
 # one fixed matrix per DGP, from a single set.seed(123). That is the revision-1 data
-# ("design A"), and the paper no longer reports it: Section 6.3 and Appendix D are built
-# on the staircase design, whose generator is analysis/synthetic/factor_model/gen/
-# make_datasets_stair.R. The only code left reading these CSVs is the dead design A
-# branch of cell_lib.jl and make_factorfig.py, and an unused dataset entry in
-# sparse_lib.jl -- Table D.3 runs on SparsePois/SparsePoisHi from make_sparse_data.jl.
+# and the paper no longer reports it: Section 6.3 and Appendix D are built on the
+# staircase design, whose generator is analysis/synthetic/factor_model/gen/
+# make_datasets_stair.R. Nothing in the tree reads these CSVs any more -- the branches
+# that did have been removed along with them.
 !revison_experiments/
 revison_experiments/*
 !revison_experiments/mcmc_stuff.jl
@@ -160,9 +161,8 @@ summary/synthetic/factor_model/figures/factorsfig.png
 # means two versions of the same panel in the repository. No rendered figure ships --
 # a reviewer sees every figure in the manuscript itself. The seed sweeps are in
 # tests/factor_model/superseded/.
-summary/synthetic/factor_model/figures/factorsfig.pdf
-summary/synthetic/factor_model/figures/factorsfig_C_s*.pdf
-summary/synthetic/factor_model/figures/factorsfig_C_s*.png
+summary/synthetic/factor_model/figures/factorsfig*.pdf
+summary/synthetic/factor_model/figures/factorsfig*.png
 summary/synthetic/factor_model/figures/inforate_dots.pdf
 summary/synthetic/factor_model/figures/inforate_dots.png
 

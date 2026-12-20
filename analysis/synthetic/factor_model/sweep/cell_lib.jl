@@ -1,8 +1,8 @@
-# Library: one cell of the Section 6.3 production run (see run_task_b.jl): fit (dataset, model, seed),
+# Library: one cell of the Section 6.3 production run (see run_task.jl): fit (dataset, model, seed),
 # evaluate, and write a single CSV row. Designed for cluster array jobs or
 # local parallel driving; cells are independent.
 #
-# Driven by run_task_b.jl, one array task at a time; cells are independent.
+# Driven by run_task.jl, one array task at a time; cells are independent.
 #   dataset: CMP | GC | Poisson | NB
 #   model:   poisson | medpois | nb | mednb | star_id | star_sqrt
 #            | starnnf_id | starnnf_sqrt
@@ -44,40 +44,16 @@ using Printf
 const K = 3
 
 function run_one(dataset::String, mname::String, seed::Int;
-                 NSAMPLES::Int=5000, NBURNIN::Int=5000, NTHIN::Int=1, NCHAINS::Int=4,
-                 design::String="A")
+                 NSAMPLES::Int=5000, NBURNIN::Int=5000, NTHIN::Int=1, NCHAINS::Int=4)
 
-    # DESIGN A (submitted experiment): one fixed matrix per DGP; `seed` varies
-    # only the heldout mask and the chain inits, so replicates are train/test
-    # splits of a single dataset.
-    #
-    # DESIGN B: a freshly drawn dataset per seed (gen/make_datasets.R, NOT shipped), so
-    # replicates vary the dataset AND its mask, and the reported SE is a
-    # sampling SE over datasets. B writes to results_b/ -- never results/ --
-    # because run_task skips on the existence of results/<ds>_<model>_<seed>.csv
-    # and the two designs share that filename, so a shared directory would merge
-    # the two experiments silently.
-    #
-    # DESIGN C (revision 2): design B with the staircase support geometry from
-    # revision2_experiments/oblique_factors/cluster/make_datasets_stair.R.
-    # Separate data and results roots so it can never merge with B.
-    @assert design in ("A", "B", "C") "design must be \"A\", \"B\" or \"C\", got $design"
-
-    if design == "A"
-        # Design A data does not ship -- this branch is here for an archive that has it.
-        datadir = joinpath(@__DIR__, "../../../../revison_experiments/factorexperiment/data")
-        datafiles = Dict("CMP" => "CMPfactor.csv", "GC" => "GCfactor.csv",
-                         "Poisson" => "Poisfactor.csv", "NB" => "NBfactor.csv")
-        resroot = "results"
-    elseif design == "B"
-        datadir = joinpath(SWEEP, "gen_data")
-        datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
-        resroot = "results_b"
-    else
-        datadir = get(ENV, "STAIRDATA", joinpath(SWEEP, "stair_data"))
-        datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
-        resroot = "results_stair"
-    end
+    # One cell of the Section 6.3 sweep: a freshly drawn dataset per seed, so
+    # replicates vary the dataset AND its heldout mask and the reported SE is a
+    # sampling SE over datasets rather than Monte Carlo error over splits of one
+    # matrix. The datasets come from gen/make_datasets_stair.R; point STAIRDATA
+    # at them if they are not under the default sweep directory.
+    datadir = get(ENV, "STAIRDATA", joinpath(SWEEP, "stair_data"))
+    datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
+    resroot = "results_stair"
 
     mat = Matrix(CSV.read(joinpath(datadir, datafiles[dataset]), DataFrame))[1:end, 2:end]
     N, M = size(mat)
@@ -155,8 +131,8 @@ function run_one(dataset::String, mname::String, seed::Int;
 
     # save posterior samples (Float32, chain-major: global index (ch-1)*NSAMPLES+s)
     # so metrics can be recomputed later without refitting. ~2-4 MB/cell.
-    # SAVESAMPLES=0 skips the ~2-4 MB/cell posterior dump. Default 1, so designs
-    # A and B behave exactly as before; design C uses it to keep only the arms
+    # SAVESAMPLES=0 skips the ~2-4 MB/cell posterior dump. Default 1; the sweep
+    # sets it to 0 for all but the arms
     # whose factor recovery is actually scored.
     if get(ENV, "SAVESAMPLES", "1") == "1"
     sampdir = joinpath(SWEEP, resroot, "samples")

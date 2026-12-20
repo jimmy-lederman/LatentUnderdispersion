@@ -49,20 +49,19 @@ A cluster campaign with its own SLURM array, task driver and recomputation passe
 |---|---|
 | `factor_model/gen/make_datasets_stair.R` | generates the four data-generating processes |
 | `factor_model/sweep/cell_lib.jl` | the shared fit library every cell runs through |
-| `factor_model/sweep/run_task_b.jl` | the 8000-cell sweep; `cell_lib.jl` computes the diagnostics as each cell finishes |
+| `factor_model/sweep/run_task.jl` | the 8000-cell sweep; `cell_lib.jl` computes the diagnostics as each cell finishes |
 | `summary/synthetic/factor_model/make_tables.py` | Table 1 and Table D.1 |
 | `summary/synthetic/factor_model/results_stair.csv` | the sweep, packed: one row per cell, every column both tables need |
 | `summary/synthetic/factor_model/figures/make_inforate_fig.py` | the Section 6.3 figure |
 
-That is the whole of it. The campaign ran in three designs and **design C, the staircase,
-is what the paper reports** — `make_tables.py --design C` reproduces both draft tables.
-Design A is the submitted revision-1 sweep and design B an intermediate one on disjoint
-supports; neither is reported, and neither one's data or generator is in this tree, so
-`--design A` and `--design B` work only against an archive that still has them.
+That is the whole of it, and it is one campaign: `make_tables.py` reproduces both draft
+tables from the packed results, with no cluster. Earlier revisions of this study ran on a
+different support geometry; that data, its generator and its results are not in this tree,
+and nothing in the paper is built from them.
 
-Design C differs from the earlier two on Theta: the three factor supports overlap in a
-staircase (1:11, 6:18, 14:20 wrapping to 1:6) rather than partitioning the rows, and all
-four DGPs share one Theta base shape so they differ only in the conditional law of Y.
+The reported design puts the three factor supports in an overlapping staircase (1:11,
+6:18, 14:20 wrapping to 1:6) rather than partitioning the rows, and gives all four DGPs
+one Theta base shape so they differ only in the conditional law of Y.
 `make_datasets_stair.R` documents why.
 
 The per-cell results of the reported sweep ship packed as `results_stair.csv`, so the

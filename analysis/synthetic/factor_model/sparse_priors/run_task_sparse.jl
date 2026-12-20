@@ -4,7 +4,7 @@
 # across 300 cells.
 #
 # Budget and replicate design follow the Section 6.3 sweep: 4 chains x 5000
-# after 5000 warmup, and a FRESH dataset per seed (design B).
+# after 5000 warmup, and a FRESH dataset per seed.
 #
 # Cell order is shuffled with a fixed seed so no model is systematically
 # scheduled early or late -- wall-clock enters the ESS/s metric, so drift in node
