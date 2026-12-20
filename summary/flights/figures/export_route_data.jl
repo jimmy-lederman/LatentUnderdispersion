@@ -1,26 +1,5 @@
-# routesdf.csv -- the per-route table behind panels (b) and (c) of the Section 7.1 figure.
-#
+# routesdf.csv, the per-route table behind panels (b) and (c) of the Section 7.1 figure.
 #   julia --project=. summary/flights/figures/export_route_data.jl [outdir] [sampledir]
-#
-# Port of the data cell of figures/flights/structure/Dstructure/makeflightplot.ipynb, which
-# built this frame and wrote routesdf.csv for makeflightplot2.ipynb to draw the map from.
-# The computation is the notebook's: pool the draws, average D_R over them per route, join
-# the airport coordinates, and label each route East or West.
-#
-# Only the paths changed. The notebook read samplesrevision.jld and sampleD0seedChain101.jld
-# from its own directory and wrote the airport table from an absolute path on the author's
-# machine; both sample files now sit under output/flights/structure/ with the rest of the
-# run output, and the airport table is read from data/flights/.
-#
-#   samplesrevision.jld        "sampleslst", 2000 pooled draws carrying U_R and D_R
-#   sampleD0seedChain101.jld   "routes_R4", the 583 x 4 route table the run was built on
-#
-# routes_R4 columns are (originnum, destnum, indices, dist); `indices` is the per-route list
-# of flight rows and is not needed here, so it is dropped rather than written to CSV.
-#
-# westward is a LABEL, not a flag, and the notebook's naming inverts: destlon - originlon > 1
-# means the destination is further EAST, and that row is labelled "East". Kept exactly so the
-# panel's colours and legend come out unchanged.
 
 using CSV, DataFrames, JLD, Statistics, Printf
 

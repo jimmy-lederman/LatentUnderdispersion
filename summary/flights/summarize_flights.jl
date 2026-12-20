@@ -1,26 +1,10 @@
-# Section 7.1 results table: information gain, MCMC diagnostics, and computing performance.
-#
-# Reads the per-run .jld files written by runflights.jl and produces
-#   Table 2      -- information gain over the D=1 Poisson baseline, mean +/- 2 SE
-#                   across the five train/test splits (referee R1 1(a) asked for the
-#                   convention to be stated; it is the SE over splits)
-#   Table 2b     -- computing performance (referee R1 2(b)): wall-clock, ESS, ESS/s,
-#                   and seconds per 1000 effective samples, on a NAMED functional
-#
-# ESS/Rhat use rank-normalized split-Rhat and bulk/tail ESS (Vehtari et al. 2021) via
-# MCMCDiagnosticTools, computed on functionals that mean the same thing in every model:
-#   * the held-out log predictive density (the quantity information gain is built from)
-#   * mu_k is reported separately and labelled, because it is NOT comparable across
-#     models -- STAR's mu_k is a latent Gaussian mean on the transformed scale.
-#
-# usage: julia --project=. summary/flights/summarize_flights.jl
+# Section 7.1 results: information gain, MCMC diagnostics, computing performance.
+#   julia --project=. summary/flights/summarize_flights.jl
+
 using JLD, Statistics, Printf, LogExpFunctions, CSV, DataFrames, Distributions, Random
 using MCMCDiagnosticTools
 
 const ROOT = abspath(joinpath(@__DIR__, "..", ".."))
-# FLIGHTSDIR selects the campaign, the same way INFOGAINDIR does in summarize_covid.jl.
-# The default is where runflights.jl writes; overriding it is how a re-run or a
-# fixture is summarized without moving files around.
 const DIR  = get(ENV, "FLIGHTSDIR", joinpath(ROOT, "output/flights/revisionsamples"))
 
 const MASKS  = [101, 102, 103, 104, 105]
@@ -34,9 +18,6 @@ const CONFIGS = [
     (7, 1, 0, "MedPois hier, D = 7",      :hier),
     (9, 1, 0, "MedPois hier, D = 9",      :hier),
     (0, 2, 2, "STAR hier (sqrt)",         :hier),
-    # The MedNB arm reported in Section 7.1 is the FIXED D_k = 9 one, which is what the
-    # text describes ("a continuous dispersion parameter p_k and fixed order D_k = 9").
-    # A D-inferred MedNB arm used to be fitted and printed here and appeared in no table.
     (9, 5, 0, "MedNB, D = 9 fixed",       :hier),
 ]
 const BASELINES = Dict(:hier => (1, 1, 0))
@@ -48,10 +29,6 @@ fname(D, t, g, m, c) = t == 1 ? "MedPoissonD$(D)mask$(m)chain$(c).jld" :
                                 "STARFlatg$(g)mask$(m)chain$(c).jld"
 loadrun(D, t, g, m, c) = load(joinpath(DIR, fname(D, t, g, m, c)))
 
-# Pooled held-out information rate for one split, combining all four chains into a single
-# 2000-draw posterior. Each run stored log( mean_s p(y_h | theta_s) ) over its own 500
-# draws, so pooling is logsumexp over chains minus log(nchains) -- exact, not an average
-# of per-chain rates.
 function inforate_pooled(D, t, g, mask)
     percell = [loadrun(D, t, g, mask, c)["heldout_logmeanexp_cells"] for c in CHAINS]
     H = length(percell[1])
@@ -66,13 +43,6 @@ function loglik_matrix(D, t, g, mask)
     return reduce(hcat, cols)
 end
 
-# (draws, chains, routes) array of mu_k
-#
-# MedNB's identified route mean is r_k (1 - p_k) / p_k, NOT r_k. This file used to take
-# r_R directly, which understates mixing badly: r and p trade off along a ridge, so r alone
-# wanders while the mean it determines is well behaved. On the Aug campaign that reported a
-# median ESS of 56 (D inferred) and 141 (D = 9) against ~1300 for MedPois. Same correction
-# the Section 6.3 diagnostics needed -- the NB family needs r(1-p)/p, not U*V.
 function mu_array(D, t, g, mask)
     per = [begin
                S = loadrun(D, t, g, mask, c)["samples"]
@@ -142,9 +112,6 @@ function summarize()
         essb = mean(eb); cost4 = 4 * tmed     # four chains is what buys that ESS
         pinf = 100 * ninf / ntot
         if ninf > 0
-            # The functional is -Inf whenever ANY held-out flight gets zero predictive mass
-            # under that draw, so ESS/Rhat computed on it are meaningless. Report the
-            # incidence instead of a number that looks like a diagnostic but is not.
             @printf("%-28s %8.1f %9.3f %6.1f%% %8s %8s %7s %9s %11s\n",
                     lab, tmed, 100 * tmed / nsweeps, pinf, "--", "--", "--", "--", "--")
         else
@@ -186,21 +153,8 @@ function summarize()
     write_tables(results)
 end
 
-# ---------------------------------------------------------------------------------------
-# Section 7.1 quotes, in prose and in no table, that the 95% posterior predictive intervals
-# have "coverage of 95.7% on average across all train-test splits with average width 35.7
-# minutes, compared to 98.1% and width 45.1 minutes for the Poisson model". Nothing
-# recomputed that. This does.
-#
-# The interval is over the POSTERIOR PREDICTIVE, not the posterior of mu: for each held-out
-# flight, draw from MedPois(mu_k, D_k) once per retained draw, pool over chains, and take
-# the 2.5 and 97.5 percentiles. Coverage is the share of held-out flights whose observed
-# air time falls inside, and width is the mean interval length in minutes.
 const COVERAGE_ARMS = [(0, 1, 0, "MedPois, D_k inferred"), (1, 1, 0, "Poisson, D_k = 1")]
 
-# flight-level data and the route table, rebuilt the way runflights.jl builds them
-# (identical double loop, so route r means the same thing). Cached: it is the same for
-# every arm and split.
 const FLIGHTDATA = Ref{Any}(nothing)
 function flightdata()
     FLIGHTDATA[] === nothing || return FLIGHTDATA[]
@@ -233,10 +187,6 @@ function coverage_report()
             S    = reduce(vcat, [loadrun(D, t, g, m, c)["samples"] for c in CHAINS])
             rows = loadrun(D, t, g, m, CHAINS[1])["heldout_rows"]
             inside, width = 0, 0.0
-            # Every held-out flight on a route has the SAME predictive distribution --
-            # mu_k and D_k are route-level -- so the interval is drawn once per route and
-            # reused. 583 routes against 8550 held-out flights: identical numbers for a
-            # fifteenth of the sampling. Coverage and width are still per FLIGHT.
             iv = Dict{Int,Tuple{Float64,Float64}}()
             for n in rows
                 r = fd.routes_N[n]
@@ -254,30 +204,6 @@ function coverage_report()
     println("five splits, which is the convention the prose states.")
 end
 
-# ---------------------------------------------------------------------------------------
-# LaTeX emission.
-#
-# Every table in the paper is a file in draft/tables/ holding the tabular environment and
-# nothing else; the float, caption and label live in the section that \input's it. These two
-# are Table 2 (sec:flights) and Table E.1 (sec:addexpflights).
-#
-# The paper's MedNB column is the FIXED D_k = 9 fit, not the D-inferred one -- Section 7.1
-# says "a MedNB model, which gives each route a continuous dispersion parameter p_k and
-# fixed order D_k = 9". The D-inferred MedNB arm is computed above and printed, but it is
-# not in either table, so the column lists below name their configurations explicitly
-# rather than walking CONFIGS.
-#
-# Table E.1 is on mu_k, NOT on the held-out log predictive density that the printed
-# diagnostics block above uses. mu_k is the route-level mean, which is what the caption
-# claims, and for MedNB that means r_k(1-p_k)/p_k rather than r_k -- see mu_array. ESS and
-# Rhat are each the MEDIAN over routes within a split, then averaged over the five splits;
-# ESS_bulk/s divides the averaged ESS by the four-chain wall-clock, since four chains is
-# what buys it.
-
-# A run on anything outside the repository's output/ tree -- a fixture, a scratch copy, a
-# one-off grid -- must NOT touch draft/tables/. Overwriting a real table with fixture
-# numbers is silent and survives into the PDF; it happened once. Legitimate overrides
-# (INFOGAINDIR=infogain_eps0, a re-run under output/) stay inside output/ and still write.
 const OUTROOT = abspath(joinpath(ROOT, "output"))
 writes_draft(dir) = startswith(abspath(dir), OUTROOT)
 const TABLEDIR = joinpath(ROOT, "draft", "tables")
@@ -312,7 +238,7 @@ function write_file(name, lines)
     println("-> draft/tables/$name")
 end
 
-# median over routes of a per-route diagnostic, averaged over splits -- the convention
+# median over routes of a per-route diagnostic, averaged over splits, the convention
 # Table E.1's caption states for ESS.
 function mu_stat(D, t, g, f)
     vals = Float64[]
@@ -323,18 +249,10 @@ function mu_stat(D, t, g, f)
     return mean(vals)
 end
 
-# Rhat is NOT aggregated that way. The caption says "maximized over routes and splits", so
-# it is the max of the maxima, not the mean of the medians -- which reads ~1.00 for every
-# arm and hides exactly the mixing differences the column exists to show.
 function mu_max(D, t, g, f)
     maximum(maximum(filter(isfinite, f(mu_array(D, t, g, m)))) for m in MASKS)
 end
 
-# ... and the same for the other tail: the single worst route in any split. Each cell-level
-# quantity is now reported as a central summary AND a worst case, the convention shared
-# with Tables D.1 and E.4. One number cannot carry the claim -- on this study the median
-# route's Rhat never reaches 1.01 while the worst route runs to 1.04 -- and printing only
-# one of the two invites a blanket statement that the other column contradicts.
 function mu_min(D, t, g, f)
     minimum(minimum(filter(isfinite, f(mu_array(D, t, g, m)))) for m in MASKS)
 end
@@ -358,9 +276,6 @@ function write_tables(results)
         "\\toprule",
         "model & " * join((c[4] for c in T2_COLS), " & ") * "\\\\",
         "\\midrule",
-        # Notation follows 6_1_intro.tex: the reported quantity is the
-        # DIFFERENCE in average heldout LPPD against the baseline, which that
-        # section names Delta-LPPD-bar. It used to be called information gain.
         "\$\\Delta\\shortoverline{\\textrm{LPPD}}\$ & " * join(cells, " &\n") * " \\\\",
         "\\bottomrule",
         "\\end{tabular}"])

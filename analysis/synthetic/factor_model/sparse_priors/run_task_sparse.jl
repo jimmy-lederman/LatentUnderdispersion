@@ -1,18 +1,5 @@
-# One array task of the sparse-prior grid. Loads packages ONCE and runs its share
-# of cells in-process (round-robin: task_id, task_id + njobs, ...). Julia startup
-# plus compilation is ~20 s, so per-cell invocation would waste over an hour
-# across 300 cells.
-#
-# Budget and replicate design follow the Section 6.3 sweep: 4 chains x 5000
-# after 5000 warmup, and a FRESH dataset per seed.
-#
-# Cell order is shuffled with a fixed seed so no model is systematically
-# scheduled early or late -- wall-clock enters the ESS/s metric, so drift in node
-# load must not correlate with model.
-#
-# Completed cells are skipped, so resubmission after a failure is safe.
-#
-# Usage: julia --project=../../../.. run_task_sparse.jl <task_id> <njobs>
+# One array task of the Appendix D.3 sparse-prior grid.
+#   julia --project=../../../.. run_task_sparse.jl <task_id> <njobs>
 
 include("sparse_lib.jl")
 using Random

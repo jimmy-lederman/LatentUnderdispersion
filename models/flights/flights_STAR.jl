@@ -1,21 +1,4 @@
-# The STAR competitor for Section 7.1, with the same hierarchical treatment of the
-# route-level location parameter as flights.jl -- the matched counterpart, so the Table 2
-# comparison stays like-for-like.
-#
-#   Z_i         ~ N(mu_route[i], sigma2_route[i]),   Y_i = ceil(g_inv(Z_i))
-#   mu_k | m,s2 ~ N(m, s2)          population distribution, learned
-#   m           ~ N(0, tau02)       conjugate
-#   s2          ~ InverseGamma(c0, d0)   conjugate
-#   sigma2_k    ~ InverseGamma(a, b)
-#
-# The flat variant of the original submission held mu_k ~ N(0, 50^2) fixed; it is archived
-# under flights_old/revision2/. That prior is centred at zero, the more misspecified of the
-# two starting points, so if either model gains from the hierarchical change it is likelier
-# to be this one -- which is why both models get it rather than only the MedPois one.
-#
-# g is the transform: identity or sqrt. g/g_inv are type parameters rather than ::Function
-# fields so that calls to them are statically dispatched; an abstract field type forces a
-# dynamic dispatch per observation.
+# Section 7.1 competitor: STAR, hierarchical route location.
 
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")

@@ -1,3 +1,4 @@
+# Order statistic negative binomial factor model (Section 6.3 arm).
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/NegBinPMF.jl")
@@ -97,10 +98,6 @@ function griddy_gibbs(model::OrderStatisticNegBinMF, U_NK, Z_MK, Z_NM, plist=.01
                 rlist[i,k,m] = rand(Gamma(post_shape, 1/post_rate))
             end
         end
-        # accumulate the grid log-likelihood without materializing mu_NM, the array
-        # of NegativeBinomial objects, or the array of logpdfs (4 N*M temporaries per
-        # grid point x length(plist) points). Same quantity; only the summation order
-        # differs from `sum` of a broadcast array.
         acc = 0.0
         @inbounds for m in 1:model.M
             for n in 1:model.N
@@ -177,13 +174,6 @@ function backward_sample(model::OrderStatisticNegBinMF, data, state, mask=nothin
         @views for k in 1:model.K
             U_NK[:, k] = rand(Dirichlet(A_K .+ Z_NK[:,k]))
         end
-        # if p <= .025
-        #     plist = .001:.001:(p+.025)
-        # elseif p >= .975
-        #     plist = (p-.025):.001:.999
-        # else
-        #     plist = (p-.025):.001:(p+.025)
-        # end
         (p, V_KM) = griddy_gibbs(model, U_NK, Z_MK, Z_NM)
     else
        
@@ -213,11 +203,6 @@ function backward_sample(model::OrderStatisticNegBinMF, data, state, mask=nothin
             @inbounds for k in 1:model.K
                 P_K[k] = U_NK[n, k] * V_KM[k, m]
             end
-            # Sample the CRT count for each of the D latent siblings, then thin the
-            # TOTAL once. The per-d thinnings all used the same weights P_K, and only
-            # their sum is ever accumulated into Z_NK/Z_MK; multinomials with a common
-            # weight vector are additive, so one draw on sum(z_d) has exactly the same
-            # distribution as summing D separate draws.
             ztot = 0
             @inbounds for d in 1:model.D
                 ztot += sampleCRT(Z_D[d], Mu_NM[n,m])
@@ -246,36 +231,8 @@ function backward_sample(model::OrderStatisticNegBinMF, data, state, mask=nothin
             U_NK[:, k] = rand(Dirichlet(A_K .+ Z_NK[:,k]))
         end
 
-        #         @views for k in 1:model.K
-        #     post_rate = model.b + model.D*log(1/p)*sum(V_KM[k,:])
-        #     @views for n in 1:model.N
-        #         post_shape = model.a + Z_NK[n,k]
-        #         U_NK[n, k] = rand(Gamma(post_shape, 1/post_rate))
-        #     end
-        # end
-
         # Z_NK_thr = [zeros(Int, model.N, model.K) for _ in 1:nt]
         # Z_MK_thr = [zeros(Int, model.M, model.K) for _ in 1:nt]
-
-        # @views for idx in 1:(model.N * model.M)
-        #     tid = Threads.threadid()
-        #     n = div(idx - 1, model.M) + 1
-        #     m = mod(idx - 1, model.M) + 1  
-
-        #     P_K = P_K_thr[tid]
-        #     @inbounds for k in 1:model.K
-        #         P_K[k] = U_NK[n, k] * V_KM[k, m]
-        #     end
-        #     #sample CRT
-        #     z = Z2_NM[n,m]
-        #     #now Z is a (certain kind of) Poisson so we can thin it
-        #     z_k = rand(Multinomial(z, P_K / sum(P_K)))
-        #     @inbounds for k in 1:model.K
-        #         Z_NK_thr[tid][n, k] += z_k[k]
-        #         Z_MK_thr[tid][m, k] += z_k[k]
-        #     end
-        # end
-        # Z_MK  = sum(Z_MK_thr)  
 
         post_rate = dhyper + model.D*log(1/p)
         @views for k in 1:model.K

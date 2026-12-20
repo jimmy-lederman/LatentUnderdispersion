@@ -1,3 +1,5 @@
+# Base type for all models, and the MCMC driver (fit) they share.
+
 using ProgressMeter
 using Random
 using Distributions
@@ -17,15 +19,6 @@ function gewekepvalue(forw, back)
     return 2*(1 - cdf(Normal(0,1), abs(teststat)))
 end
 
-# Thin a count z across K components with weights P_K (need not be normalized),
-# writing the result into a preallocated buffer.
-#
-# This is the standard conditional-binomial construction of a multinomial and is
-# EXACT IN DISTRIBUTION -- identical to rand(Multinomial(z, P_K ./ sum(P_K))), which
-# Distributions implements the same way internally. It differs only in consuming the
-# RNG stream directly rather than through a freshly constructed distribution object,
-# and it avoids three allocations per call (the normalized weight vector, the
-# Multinomial object, and the output vector).
 function thin_multinomial!(buf::AbstractVector{Int}, z::Integer, P_K::AbstractVector{Float64}, K::Integer)
     rem = Int(z)
     s = 0.0
@@ -48,18 +41,6 @@ function thin_multinomial!(buf::AbstractVector{Int}, z::Integer, P_K::AbstractVe
     return buf
 end
 
-# --- hierarchical rate for the Gamma factor prior --------------------------
-# Models put V_km ~ Gamma(c, d). Holding d fixed lets the prior, rather than the
-# data, choose the scale of V. That is harmless where UV is the mean (Poisson,
-# median-Poisson, STAR-NN: the likelihood pins the scale) but decisive where UV
-# is the negative-binomial size and the mean is r(1-p)/p -- there the scale and
-# the dispersion trade off along a ridge, and a fixed d silently picks the split,
-# biasing p (measured: p ~ 0.32 against a true 0.25 on the Section 6.3 NB data).
-#
-# Giving d its own Gamma(e0, f0) prior is conjugate in every one of these models:
-#     d | V ~ Gamma(e0 + n_V * c,  f0 + sum(V))
-# so it costs one extra draw per sweep. Applied uniformly so the prior
-# specification is the same sentence for every model.
 const HYPER_E0 = 1.0
 const HYPER_F0 = 1.0
 
@@ -75,56 +56,8 @@ function fit(model::MatrixMF, data; nsamples=1000, nburnin=200, nthin=5, initial
     constantinit=nothing, init=nothing, keep_all=false, skipupdate=nothing,
     griddy=false, S_griddy=250, annealStrat=nothing,
     ckptfile=nothing, ckptevery=500)
-    # `skipupdate` names parameters whose update block should not RUN at all, and is
-    # forwarded to backward_sample. It is distinct from `constantinit`, which lets the
-    # update run and then overwrites the result: the two give the same chain, but only
-    # skipupdate makes a pinned parameter cheap. That matters where the skipped block is
-    # a large share of a sweep -- for the covid model the D branch (the D update, the
-    # Polya-Gamma draws and the beta/tau blocks) is about half of one, so a fixed-D run
-    # scored on wall-clock would otherwise be charged for machinery it does not use.
-    # Defaults to nothing, in which case backward_sample is called exactly as before, so
-    # models whose backward_sample has no such keyword are unaffected.
-    # `init` SEEDS a parameter and then lets it move; `constantinit` PINS it for the whole
-    # run. Both are needed: the fixed-D columns pin D, while the median-NB model needs a
-    # data-driven starting point for r (its prior sits at r ~ 0.01 against a needed ~500,
-    # and from a prior draw the latent sums overflow Int64 before the hierarchical rate
-    # can adapt) without freezing r thereafter.
-    # Initialization is a draw from the prior for every model, except that
-    # `griddy=true` PREPENDS S_griddy iterations in which (p, r) are drawn from a
-    # grid over p rather than from their complete conditionals. Those iterations
-    # precede burn-in and are never retained.
-    #
-    # This branch was removed in ea4a13e as a workaround for a p update that never
-    # ran, and restored here because the Section 6.2 parameter-recovery results
-    # (Feb 2026) were produced WITH it: alpha and p are strongly correlated under
-    # this parameterization, and from a prior draw the chain reaches the right
-    # neighbourhood of (alpha, p) only slowly. Without it the repo cannot
-    # reproduce Figure 7. Default is false, so Section 6.3 and every other caller
-    # is unaffected.
-    #
-    # `annealStrat` is restored alongside griddy for the same reason: the Section
-    # 6.2 notebook passes it, and it is NOT inert -- the univariate NB model uses
-    # it to set shape_factor/rate_factor, which scale the sufficient statistics in
-    # the (mu, p) updates. It ramps `anneal` down from annealstart to 0 over the
-    # first half of burn-in in annealtimes steps. Default nothing, so every other
-    # caller is unaffected.
-    #
-    # The skipupdate branch (parameters frozen while s < nburnin/2) stays removed:
-    # holding D fixed early is unnecessary (verified: R-hat <= 1.004 for the
-    # median-Poisson model with D free from the first iteration). `constantinit`
-    # is kept because it is how a model is pinned to a fixed order D.
     samplelist = []
     s0 = 0
-    # ---- optional checkpoint / resume -------------------------------------------------
-    # Opt-in: with ckptfile = nothing nothing is written or read, so every other section's
-    # behaviour is untouched. It exists because the Section 7.2 held-out runs are 8-10 h on
-    # the full matrix against a 12 h wall clock, so a job that is cut off can be resubmitted
-    # and continue instead of starting over.
-    #
-    # CAVEAT: a resumed chain is NOT bitwise identical to an uninterrupted one. The sampler
-    # draws from per-task RNGs inside @threads loops and those cannot be captured, so this is
-    # crash recovery, not reproducibility. (The same caveat applies to runcovid.jl's
-    # own resume path.) The retained draws are still a valid sample from the chain either way.
     if !isnothing(ckptfile) && isfile(ckptfile) && filesize(ckptfile) > 0
         ck = JLD.load(ckptfile)
         state = ck["state"]; s0 = ck["sweep"]; samplelist = ck["samplelist"]
@@ -143,12 +76,6 @@ function fit(model::MatrixMF, data; nsamples=1000, nburnin=200, nthin=5, initial
         end
         if !isnothing(init)
             for (var, value) in init
-                # A Function is called on the (already prior-drawn) state, so a seed can
-                # depend on the draw rather than replace it. That is what lets a chain keep
-                # the dispersion of its own prior draw while having only its scale
-                # corrected -- see the covid run scripts, where the prior's scale for phi is
-                # wrong by three orders of magnitude and a fixed seed would make every chain
-                # start at the same point.
                 state[var] = value isa Function ? value(state) : value
             end
         end
@@ -196,14 +123,6 @@ function fit(model::MatrixMF, data; nsamples=1000, nburnin=200, nthin=5, initial
             backward_sample(model, data, state, mask; skipupdate=skipupdate)
         end
 
-        # `constantinit` PINS these entries, it does not merely seed them. Models sample
-        # every parameter unconditionally inside backward_sample, so without this a
-        # "fixed D" run would silently become a D-inferred run: constantinit would set
-        # D once and the model's own D update would immediately overwrite it. Restoring
-        # after each sweep is what makes the fixed-D columns of the flights Table 2
-        # (D = 1, 3, 5, 7, 9) actually hold D fixed. Cost is one dictionary assignment
-        # per pinned variable per sweep; the update that produced the discarded value
-        # still runs, which for the flights model is ~6% of an iteration.
         if !isnothing(constantinit)
             for (var, value) in constantinit
                 state[var] = value
@@ -217,10 +136,6 @@ function fit(model::MatrixMF, data; nsamples=1000, nburnin=200, nthin=5, initial
         end
 
         if !isnothing(ckptfile) && mod(s, ckptevery) == 0
-            # write to a temporary and move, so a job killed mid-write does not leave a
-            # truncated checkpoint that the next attempt would try to resume from
-            # ".tmp.jld", NOT ".tmp" -- FileIO selects the writer by extension and a
-            # name ending .jld.tmp fails with "No applicable_savers found for UNKNOWN".
             tmp = ckptfile * ".tmp.jld"
             JLD.save(tmp, "state", state, "sweep", s, "samplelist", samplelist)
             mv(tmp, ckptfile; force=true)
@@ -383,9 +298,6 @@ function evaluateInfoRate(model::MatrixMF, data, samples; info=nothing, mask=not
                         llik = evalulateLogLikelihood(model, sample, data, info, row, col)
                         llikvector[s] = llik
                     end
-                    # logsumexpvec was previously evaluated twice per heldout cell
-                    # (@assert is enabled by default in Julia, so the assertion copy
-                    # was not free); compute once and reuse.
                     lse = logsumexpvec(llikvector)
                     @assert !isnan(lse)
                     inforatetotal += lse - log(S)
@@ -411,10 +323,6 @@ function evaluateInfoRate(model::MatrixMF, data, samples; info=nothing, mask=not
                     # @assert 1 == 2
                     llik = evalulateLogLikelihood(model, sample, data, info, row, col)
                     llikvector[s] = llik
-                    # if llik == 0
-                    #     llik0count += 1
-                    #     badmat[llik0count,:] = [data["Y_NM"][row,col],dot(sample["U_NK"][row,:], sample["V_KM"][:,col]),sample["p_N"][row]]
-                    # end
                 end
                 inforatetotal += logsumexpvec(llikvector) - log(S)
                 I += 1
@@ -422,9 +330,6 @@ function evaluateInfoRate(model::MatrixMF, data, samples; info=nothing, mask=not
             end
         end
     end
-    # println(total)
-    # flush(stdout)
-    # @assert 1 == 2
     if llik0count > 0 println("0 count: ", llik0count) end
     if verbose finish!(prog) end
     return inforatetotal/I#, badmat
@@ -433,9 +338,6 @@ end
 function evaluateInfoRateCategories(model::MatrixMF, data, samples, categories; info=nothing, mask=nothing, verbose=true, cols=nothing,sparse=false)
     I = zeros(length(unique(categories))) #total number of masked points
     inforatetotal = zeros(length(unique(categories)))
-    # if verbose
-    #     prog = Progress(S, desc="calculating inforate")
-    # end
     @views for row in 1:model.N
         @views for col in 1:model.M
             if !isnothing(cols) && !(col in cols)
@@ -577,10 +479,6 @@ function logAverageHeldoutProbs(model::MatrixMF, data, samples; info=nothing, ma
                     # @assert 1 == 2
                     llik = evalulateLogLikelihood(model, sample, data, info, row, col)
                     llikvector[s] = llik
-                    # if llik == 0
-                    #     llik0count += 1
-                    #     badmat[llik0count,:] = [data["Y_NM"][row,col],dot(sample["U_NK"][row,:], sample["V_KM"][:,col]),sample["p_N"][row]]
-                    # end
                 end
                 push!(heldoutprobs, [logsumexpvec(llikvector) - log(S),row,col])
                 if verbose next!(prog) end

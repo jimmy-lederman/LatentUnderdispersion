@@ -1,46 +1,6 @@
-# STAR factor model with non-negative factor priors (referee 2, revision 2). ONE model
-# serves both the Section 6.3 sweep and the Appendix D.3 sparse-prior study; they differ
-# only in the sampler and in how far a and c are pushed below 1.
-#
-#   Y_ij = y  <=>  Z_ij in (g(y), g(y+1)],   zero bin (-inf, g(1)]
-#   Z_ij ~ N(mu_ij, sigma2),   mu_ij = sum_k U_ik V_kj
-#   U_:k ~ Dirichlet(a * 1_N),  V_kj ~ Gamma(shape c, rate d),  sigma2 ~ IG(a0, b0)
-#
-# FLOOR BINNING, and that is the point. The earlier convention was ceil-style, zero bin
-# (-inf, g(0) = 0]. With mu constrained non-negative that caps P(Y = 0) = Phi((0-mu)/sigma)
-# at 1/2, so it cannot fit data with more than half zeros AT ALL -- on a 59%-zero dataset
-# it produced an apparent "STAR degrades on sparse data" result that was entirely an
-# artifact of the bins. Here P(Y = 0) -> 1 as mu -> 0. The ceil variant is archived under
-# models/STARmodels/revision2/.
-#
-# WHERE CONJUGACY STOPS. Exact Gibbs holds only at a = c = 1:
-#
-#   U mass-shift on [0,s]:  p(t) prop. exp(-A t^2/2 + B t) * t^(a-1) (s-t)^(a-1)
-#   V weight on (0,Inf):    p(t) prop. exp(-A t^2/2 + B t) * t^(c-1)
-#
-# with the gamma RATE already folded into B. At a = c = 1 both power factors vanish and the
-# conditionals are truncated normals. Away from 1 they are not standard, and for a, c < 1
-# they diverge at the boundary -- exactly where a Gaussian proposal has no mass.
-#
-# SAMPLERS, selected by `sampler`:
-#   :exact  the a = c = 1 truncated-normal draw. THE DEFAULT, and what the Section 6.3
-#           sweep fits; backward_sample asserts a == c == 1 under it, so a configuration
-#           that silently left the conjugate regime cannot be fitted with it by accident.
-#   :mh     independence Metropolis-Hastings proposing from the a = c = 1 truncated-normal
-#           conditional, accepting on the ratio of the power factors. The natural
-#           implementation, and the one whose acceptance rate degrades as a, c fall.
-#   :slice  slice sampling on the exact log conditional. Bounded shrinkage for U, step-out
-#           on the right for V. Handles the boundary singularity, at several density
-#           evaluations per update.
-#
-# Neither non-conjugate sampler is a strawman: :mh proposes from the best available closed
-# form and :slice needs no tuning. Report whichever does better.
-#
-# This file used to be two: STARMFNN.jl (exact only, asserting a = c = 1) and
-# STARMFNNsparse.jl (the general version). They were verified to agree draw for draw at
-# a = c = 1 before being merged, and the duplication is what let an earlier bug hide --
-# :slice and :mh once short-circuited to the closed form at a = 1, so Appendix D.3 reported
-# the conjugate sampler under their names. Only :exact short-circuits.
+# STAR factor model with non-negative factor priors, used by the Section 6.3 sweep
+# and the Appendix D.3 sparse-prior study.
+# Samplers: :exact (a = c = 1, truncated normal), :mh, :slice.
 
 include("../../helper/MatrixMF.jl")
 using Distributions
@@ -220,25 +180,11 @@ function update_U!(model::STARMFNN, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
             told2 = U_NK[i2, k]
 
             t = told1
-            # NOTE: only :exact short-circuits to the closed form. :slice and :mh run their
-            # own kernel even at a = 1, where the target IS the truncated normal -- so the
-            # a = 1 column measures what those samplers cost and how well they mix, rather
-            # than silently reporting the conjugate draw under their name.
             if model.sampler === :exact
                 t = truncgauss(A, B, 0.0, s)
             elseif model.sampler === :mh
                 prop = truncgauss(A, B, 0.0, s)
                 ntry += 1
-                # proposal IS the a = 1 conditional, so it cancels exactly and
-                # the ratio is only the power factors the proposal omits.
-                #
-                # The clamp is not cosmetic. truncgauss can return a value a
-                # rounding error outside [0, s], and at a = 0.01 that made
-                # log(s - prop) throw a DomainError on -1.8e-14. Below roughly
-                # a = 0.05 the conditional's mass genuinely lies within machine
-                # epsilon of the simplex boundary, so Float64 cannot represent it
-                # faithfully however the update is written -- that is a property
-                # of the target, not of this sampler.
                 eps_s = 4 * eps(max(s, 1.0))
                 if s <= 8 * eps_s
                     t = told1                       # interval too narrow to move in
@@ -253,9 +199,6 @@ function update_U!(model::STARMFNN, U_NK, V_KM, Z_NM, Mu_NM, sigma2)
                     end
                 end
             else  # :slice
-                # `let` rebinds the captures: without it, defining this closure boxes
-                # A, B, a and s for the WHOLE function, so the :exact path above pays
-                # a dynamic-dispatch penalty for a branch it never takes (U 15x, V 9x).
                 t = let A = A, B = B, a = a, s = s
                     f(x) = -A * x^2 / 2 + B * x + (a - 1) * (log(x) + log(s - x))
                     slice_bounded(f, clamp(told1, 1e-12 * s, s - 1e-12 * s), 0.0, s)

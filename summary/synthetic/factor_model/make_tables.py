@@ -1,56 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the Section 6.3 LaTeX tables directly from the per-cell experiment
-output. Nothing is transcribed by hand, so the paper cannot drift from the runs.
+"""Table 1 and Table D.1, generated from the Section 6.3 per-cell output.
 
-Inputs (per-cell CSVs, one row each, 3200 cells = 4 datasets x 8 models x 100 seeds):
-  results_stair/ one row per cell: info rate, timing, bulk/tail ESS and
-                 rank-normalized Rhat, all written by run_task.jl via cell_lib.jl
-  results_diag/  bulk/tail ESS and rank-normalized Rhat            (recompute_diag.jl)
-
-Outputs (tabular environments only -- wrap \\caption/\\label yourself):
-  tables/inforate.tex     Table 1
-  tables/diagnostics_mu.tex, _loglik.tex, _timing.tex   Appendix D (wide layout)
-  tables/diagnostics.tex  Appendix D, single stacked table (--diag-layout tall)
-
-Usage:  python3 make_tables.py [--bold {paired,se}] [--tol T]
-
-SIGN CONVENTION. Julia's evaluateInfoRate() (helper/MatrixMF.jl) returns the
-mean heldout log predictive density -- it does NOT negate, despite the name --
-so the `inforate` column of results/*.csv is negative and higher is better.
-That is exactly the quantity 6_1_intro.tex now calls LPPD-bar (Eq.
-eq:inforate), so NOTHING IN THIS FILE NEGATES ANY MORE. The draft previously
-defined an information rate IR = -LPPD/n -- positive, nats of surprise, lower
-better -- and the final row negated to report it; that terminology is gone,
-the row prints LPPD-bar directly, and its values are now negative.
-
-NAMING. The body of the table is a paired DIFFERENCE against the best model,
-which 6_1_intro.tex calls Delta-LPPD-bar; it used to be called information
-gain. The two are the same number under a renaming, so no value changed with
-the relabel -- only the final row's sign did.
-
-BOLDING. Referee 1 point (d) objected that the old text read an ordering off
-differences well inside the noise, so the rule is explicit and stated in the
-caption. Every model sees the SAME heldout mask at a given seed, so model
-differences are PAIRED and the paired interval is much tighter than the
-unpaired one -- on NB data MedNB sits 0.004 +/- 0.002 behind NB, resolvable
-only because of the pairing.
-
-  --bold paired (default)  bold the best, plus any model whose paired 95%
-                           interval against the best covers 0, i.e. genuinely
-                           indistinguishable given 250 replicates.
-  --bold se                bold the best, plus any model whose unpaired
-                           mean +/- 2 SE interval overlaps the best's. This
-                           is what the submitted table effectively did; it is
-                           more generous and ignores the pairing.
-  --tol T                  additionally bold anything within T nats of the
-                           best regardless of significance. DEFAULT 0 (off).
-                           It existed to stop equal-PRINTED values from being
-                           typeset differently, but Table 1 now prints the gap
-                           itself, so a reader sees a 0.009-nat shortfall
-                           whether or not it is bold. Leaving it on would put a
-                           visible arbitrary cut at the threshold: MedNB is
-                           -0.009 +/- 0.001 on NB data and -0.013 +/- 0.002 on
-                           Poisson data, and both intervals exclude zero.
+Usage: python3 make_tables.py [--diag-layout tall] [--no-draft]
 """
 import argparse
 import glob
@@ -61,32 +12,14 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# The exploded per-cell sweeps live under output/, with every other run output. The PACKED
-# one-file-per-sweep CSVs stay here beside the script, because those are what the
-# repository ships and what a clone without the sweeps reads. SWEEPDIR overrides.
 SWEEP = os.environ.get("SWEEPDIR", os.path.join(
     HERE, "..", "..", "..", "output", "synthetic", "factor_model"))
-# Working copies of each tabular. The ones that matter are installed into draft/tables/
-# below; these go under output/ so the script directory holds only code and the packed
-# results the repository ships.
 OUT = os.path.join(SWEEP, "tables")
 
-# Tables are written to tables/ (build output) and ALSO copied straight into the
-# draft, so the paper cannot drift from the runs. The draft files are pure
-# tabular environments -- the \caption/\label live in the surrounding float in
-# 6_3_factormodel.tex / D_sectionSimulation.tex, so overwriting is safe.
-# Anything not listed here has no home in the draft yet and is only written to
-# tables/; --no-draft skips the copy entirely.
 DRAFT = os.path.join(HERE, "..", "..", "..", "draft", "tables")
 
-# The sweep behind Table 1 and Table D.1: 250 freshly drawn datasets per DGP on the
-# staircase support geometry (gen/make_datasets_stair.R). Each cell carries its own
-# diagnostics in the same row, so there is one directory and nothing to join on.
 RESULTS = "results_stair"
 
-# Every table in the paper lives in draft/tables/, one file per table, holding the tabular
-# environment and nothing else -- the float, caption and label stay in the section that
-# \input's it. These are the names the sections use.
 DRAFT_MAP = {
     "inforate.tex":           "factor_inforate.tex",
     "diagnostics.tex":        "factor_diagnostics.tex",      # --diag-layout tall
@@ -105,10 +38,6 @@ MODELS = [("poisson", "Poisson"),
           ("medpois", "MedPois"),
           ("nb", "NB"),
           ("mednb", "MedNB"),
-          # "STAR-G" (Gaussian factor priors), not "STAR": referee 2 point 2 asked
-          # that the author-specified variant be described as one STAR
-          # specification rather than "the" STAR model. Matches the text in
-          # 6_3_factormodel.tex, which already says STAR-G throughout.
           ("star_id", r"STAR-G \,\,$g(x)=x$"),
           ("star_sqrt", r"STAR-G \,\,$g(x)=\sqrt{x}$"),
           ("starnnf_id", r"STAR-NN \,\,$g(x)=x$"),
@@ -142,13 +71,6 @@ def load(subdir):
     files = glob.glob(os.path.join(SWEEP, found, "*.csv")) if found else []
     if files:
         df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
-        # Presence of the column is NOT enough, and testing only that is how this went
-        # wrong. A directory can hold cells from BOTH schemas -- the arms re-run after the
-        # diagnostics were folded into the cell carry essmu_bulk_*, the ones that were not
-        # re-run carry the older essmu_med -- and concat takes the UNION of the columns,
-        # filling the old rows with NaN. Every REQUIRED name is then present, the guard
-        # passes, and the table comes out with a nan in every cell of every arm that
-        # predates the merge. Require the column to be populated, not merely to exist.
         absent = [c for c in REQUIRED if c not in df.columns]
         holes = [c for c in REQUIRED if c in df.columns and df[c].isna().any()]
         if not absent and not holes:
@@ -160,10 +82,6 @@ def load(subdir):
                    f"{n} of {len(df)} rows have no {', '.join(holes[:3])}"
         print(f"note: {found}/ cannot answer for the diagnostics ({why}); "
               f"using the packed {subdir}.csv instead", file=sys.stderr)
-    # Packed form. A sweep is 8000 one-row CSVs, which is not a reasonable thing to put in
-    # a repository a reviewer has to clone. summary/pack_results.py concatenates each sweep into <subdir>.csv -- identical
-    # rows and columns, just one file -- and that is what is tracked. The exploded directory
-    # still wins when it is present, so nothing changes on a machine that ran the sweep.
     packed = os.path.join(HERE, subdir + ".csv")
     if os.path.isfile(packed):
         return pd.read_csv(packed)
@@ -247,10 +165,6 @@ def inforate_table(df, rule, tol):
             if abs(ig) < 5e-4:
                 ig = 0.0
             bold = (tol > 0 and abs(ig) <= tol) or abs(ig) <= hw
-            # Suppress "+/- 0.000". A paired SE below half a millinat carries no
-            # information at the printed precision, and showing it next to the
-            # reference cell's bare 0.000 made two equivalent zeros look like
-            # different kinds of quantity.
             body = (f"{ig:.3f}" if f"{hw:.3f}" == "0.000"
                     else f"{ig:.3f} \\pm {hw:.3f}")
             row.append((r"$\boldsymbol{" + body + "}$") if bold else f"${body}$")
@@ -264,10 +178,6 @@ def inforate_table(df, rule, tol):
         best = sub.mean().idxmax()
         v = sub[best]
         hw = 2.0 * v.std(ddof=1) / np.sqrt(v.count())
-        # NOT negated. The row used to print the paper's IR = -LPPD and was
-        # labelled accordingly; 6_1_intro.tex now defines the reported quantity
-        # as LPPD-bar itself, higher better, so the values are negative here
-        # where they used to be positive.
         ref.append(f"${v.mean():.3f} \\pm {hw:.3f}$")
     L.append(r"\emph{best model} $\shortoverline{\textrm{LPPD}}$ ($\uparrow$) & "
              + " & ".join(ref) + r" \\")
@@ -337,21 +247,6 @@ def diagnostics_table(m):
     Takes the single sweep frame: since cell_lib.jl computes the diagnostics
     alongside the information rate, timing and ESS arrive on the same row and
     there is nothing to merge."""
-    # Diagnostics are reported on the fitted means mu_ij only. The heldout
-    # log-density columns were dropped: ell is a posterior mean of LOG densities
-    # while the information rate is a log of posterior MEAN densities, so its ESS
-    # never governed the precision of the reported quantity, and carrying a second
-    # functional invited exactly that confusion.
-    # ESS/s is named ESS_bulk/s and sits INSIDE the mu_ij rule. Unqualified "ESS/s"
-    # did not say which of the two ESS columns it divided, and placing it outside the
-    # \cmidrule read as though it were not a mu_ij quantity at all. s/1k iter stays
-    # outside, being a cost rather than a property of mu_ij.
-    # Each cell-level quantity is reported as a central summary AND a worst case,
-    # the convention shared with Tables E.1 and E.4. A single number cannot carry
-    # the claim: on this sweep the median R-hat never reaches 1.01 while the worst
-    # entry reaches 1.065, and median ESS never drops below 1000 while the worst
-    # entry reaches 263. Printing only one of the two invites a blanket statement
-    # that the other column contradicts.
     out = [r"\begin{tabular}{lrrrrrrr}", r"\toprule",
            r" & & \multicolumn{6}{c}{fitted mean $\mu_{ij}$} \\",
            r"\cmidrule(lr){3-8}",
@@ -369,17 +264,6 @@ def diagnostics_table(m):
         out.append(r"\addlinespace[2pt]")
         for key, lbl in MODELS:
             g = s[s.model == key]
-            # R-hat is a MEAN over datasets of each fit's worst entry. Taking a
-            # max at both levels (as before) is an extreme value over
-            # 250 x 400 = 100,000 R-hats: it only grows with more datasets, and
-            # one pathological fit set the whole column (Poisson on NB data read
-            # 1.534 while its median was 1.007). The mean is stable in the number
-            # of datasets and reads as "the worst-mixing entry of a typical fit".
-            #
-            # ESS/s is a RATIO OF MEANS, not a mean of per-fit ratios, so that it
-            # agrees with the ESS and s/1k columns a reader will divide. The two
-            # differ materially where cost varies across datasets -- MedPois
-            # infers D, giving 119 by mean-of-ratios against 73 by ratio-of-means.
             out.append(
                 f"{lbl} & {(g.time_s / 40).mean():.2f} & "
                 f"{g.essmu_bulk_med.mean():.0f} & "
@@ -412,8 +296,8 @@ def main():
           file=sys.stderr)
 
     tables = {"inforate.tex": inforate_table(base, a.bold, a.tol)}
-    # The diagnostics come from the same rows as the information rate -- one sweep, one
-    # file -- so there is no second frame to load and nothing to join on.
+    # The diagnostics come from the same rows as the information rate, one sweep, one
+    # file, so there is no second frame to load and nothing to join on.
     if a.diag_layout == "wide":
         # wide emits one file per table so each can be its own float
         tables.update(diagnostics_wide(base))

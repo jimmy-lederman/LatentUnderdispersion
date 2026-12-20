@@ -2,7 +2,7 @@
 
 julia_version = "1.11.2"
 manifest_format = "2.0"
-project_hash = "9728b731b82a7f77b0ae178f358d79a381f24144"
+project_hash = "40253e92e66fc667f6e8b14912061dafb29a3228"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -545,6 +545,12 @@ weakdeps = ["REPL"]
 
     [deps.Pkg.extensions]
     REPLExt = "REPL"
+
+[[deps.PolyaGammaHybridSamplers]]
+deps = ["Distributions", "Random", "SpecialFunctions", "StatsFuns"]
+git-tree-sha1 = "9f6139650ff57f9d8528cd809ebc604c7e9738b1"
+uuid = "c636ee4f-4591-4d8c-9fae-2dea21daa433"
+version = "1.2.6"
 
 [[deps.PooledArrays]]
 deps = ["DataAPI", "Future"]

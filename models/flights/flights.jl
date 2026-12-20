@@ -1,22 +1,4 @@
-# The Section 7.1 flights model: median-of-D_k Poisson with a hierarchical route mean.
-#
-#   Y_i      ~ MedPois(mu_route[i], D_route[i])
-#   mu_k | b ~ Gamma(a, rate b)      a FIXED at 1
-#   b        ~ Gamma(a0, rate b0)    conjugate
-#   D_k      ~ OddBinomial(Dmax, p), p ~ Beta(alpha, beta)
-#
-# The hierarchical prior on mu_k answers referee comment 2(a) ("did the authors consider a
-# hierarchical model for mu_k across routes?"): the population rate b is learned from all R
-# routes, so routes share information through it. The shape a is deliberately NOT given a
-# prior -- keeping it fixed means no new tuning choices and no non-conjugate step.
-#
-# The flat-prior variant of the original submission (mu_k ~ Gamma(1, 0.01) with b held
-# fixed) is the special case b = 0.01 and is archived under flights_old/revision2/. Every
-# model reported in Table 2 now carries the hierarchical prior, so the whole table comes
-# from one code version.
-#
-# Fixed-D_k runs (the D_k = 1, 3, 5, 7, 9 columns) are produced by this same file: the
-# driver passes constantinit=Dict("D_R"=>fill(D,R)) and fit restores D_R after every sweep.
+# Section 7.1 flights model: median-of-D_k Poisson with a hierarchical route mean.
 
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
@@ -38,10 +20,6 @@ end
 
 logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
 
-# The D update scores every candidate D against every flight on a route, but the parent
-# Poisson cdf/pmf do not depend on D and repeated Y values on a route contribute the same
-# term. So tabulate the distinct Y values per route once and weight by multiplicity.
-# When mask === nothing the training Y are fixed across sweeps, so this is built once.
 function route_ycounts(Y_NM, route_idx::Vector{Vector{Int}})
     R = length(route_idx)
     uY = Vector{Vector{Int}}(undef, R)
@@ -108,9 +86,6 @@ function backward_sample(model::flights, data, state, mask=nothing; skipupdateal
     bmu = copy(state["bmu"])
     @assert model.M == 1
 
-    # ---- latent Poisson sums ----
-    # NOTE: :static is required -- indexing Z_R_nt by threadid() is only safe when tasks
-    # cannot migrate between threads, which the default :dynamic schedule does not guarantee.
     nt = Threads.nthreads()
     Z_R_nt = [zeros(Int, model.R) for _ in 1:nt]
     @views @threads :static for n in 1:model.N

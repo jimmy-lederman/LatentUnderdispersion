@@ -1,84 +1,7 @@
 #!/usr/bin/env python3
-"""Build the Section 6.3 information-rate figure, the graphical replacement for
-Table 1 (draft/tables/factor_inforate.tex).
+"""Figure 7: Section 6.3 information rate.
 
-Reads the same packed per-cell CSV that make_tables.py reads, so the figure and
-the table cannot disagree:
-
-    summary/synthetic/factor_model/results_stair.csv  (4 DGPs x 8 models x 250
-                                                       datasets)
-
-
-Writes, as make_tables.py does for the tabulars, both beside this script and
-straight into the draft:
-
-    figures/inforate_dots.{pdf,png}
-    draft/figures/factor_inforate.pdf
-
-Usage:  python3 make_inforate_fig.py [--no-draft]
-
------------------------------------------------------------------------------
-WHAT IS PLOTTED
-
-The `inforate` column exactly as Julia writes it. Despite the name,
-evaluateInfoRate() (helper/MatrixMF.jl) returns the mean held-out log
-predictive density and does NOT negate, so that column already IS the average
-LPPD: negative, HIGHER IS BETTER. The paper defines IR = -LPPD (Eq.
-eq:inforate), so this axis is -IR. Nothing in this file negates anything --
-the same sign convention make_tables.py documents, resolved the other way
-because the figure reports LPPD directly rather than the paper's IR.
-
-    dot   mean over the 250 datasets -- the statistic Table 1 prints
-    bar   +/- 2 * sd / sqrt(250), the MARGINAL standard error
-
-HOW THIS DIFFERS FROM TABLE 1, which matters for the caption and for
-D_sectionSimulation.tex:
-
-  * Table 1 reports PAIRED information gain against each column's best model.
-    This figure reports RAW average LPPD. The absolute scale is visible here
-    and was confined to the table's last row.
-  * The bars are MARGINAL standard errors. They are inflated by dataset
-    difficulty, which is common to all models and cancels in a paired
-    comparison, so two bars can overlap while the models are cleanly
-    separated: on GC, MedianPois -0.987+/-0.012 and STAR-NN -1.004+/-0.012
-    overlap, yet their paired gap is 0.017+/-0.004. OVERLAP IS NOT A TIE.
-  * Nothing here encodes Table 1's bolding rule (paired interval covers zero).
-    Earlier drafts ringed those models; the rings were dropped.
-
-So the figure does not carry the claims the table carried. If the table stays
-commented out, any text asserting a paired comparison has to be reworded.
-
------------------------------------------------------------------------------
-LAYOUT NOTES, all of which were arrived at by measurement rather than taste
-
-SIZE. \\linewidth = \\textwidth = 462.27pt = 6.397in, obtained by compiling
-preamble_JASA.tex's \\addtolength lines against \\documentclass[12pt]{article}.
-The canvas is FIGW = 14.6in, so \\includegraphics[width=\\linewidth] scales it
-by 0.438; every size below is reported in both figure and printed points when
-the script runs. This matches make_factorfig.py's convention of drawing large
-and letting LaTeX scale down -- the two Section 6.3 figures must agree, or the
-same nominal font size lands at two different sizes in one section.
-
-MODELS ON THE Y AXIS. With 4 panels x 8 models, rotated x labels clear each
-other by slot*sin(theta) where slot is a panel WIDTH over 8 columns, which at
-\\linewidth is far too small: even fully vertical labels only reached 7.7pt
-printed, and 30 degrees reached 5.1pt. On the y axis the pitch is a panel
-HEIGHT over 8 rows, nothing rotates, and the models are named once rather than
-four times.
-
-LABEL SIZE IS SOLVED, NOT SET. The script renders once, measures the realised
-row pitch and line height, and redraws at the largest size leaving GAP_FRAC of
-a line height of clearance. Value-axis ticks get their own smaller size: they
-are upright numbers packed along the panel, so their constraint is horizontal
-(n_ticks * label width < panel width) and unrelated to the row pitch.
-
-PANEL LIMITS. Each panel keeps its own scale -- the four DGPs sit 2.5 nats
-apart and NB's spread is ~4x GC's -- but the limits are solved so the best
-model's mean falls at LINE_POS in every panel, which keeps the panels on
-comparable round-numbered ranges. That position is no longer marked by a rule.
-Consequence worth a caption note: equal horizontal distances in different
-panels are NOT equal numbers of nats.
------------------------------------------------------------------------------
+Usage: python3 make_inforate_fig.py [--no-draft]
 """
 import argparse
 import os
@@ -111,10 +34,6 @@ TICK_LEN = 7.0        # tick length   -> 3.07pt
 BAR_LW   = 1.8        # error bar     -> 0.79pt
 MARK_MS  = 7.0        # dot diameter  -> 3.07pt
 CAP_SIZE = 3.2        # cap half-width, deliberately under the marker: at equal
-                      # width the two caps plus the connecting line box in the
-                      # dot, so short-SE models render as squares and marker
-                      # SHAPE silently encodes SE size
-
 LINE_POS, NSPAN = 0.90, 4
 LADDER = [.005, .01, .015, .02, .025, .03, .04, .05, .06, .08, .1,
           .125, .15, .2, .25, .3, .4, .5, .75, 1., 1.5, 2.]
@@ -128,9 +47,6 @@ DATASETS = [("GC",      r"GC  ($\mathbb{D}[Y]\approx.33$)"),
             ("Poisson", r"Poisson  ($\mathbb{D}[Y]=1$)"),
             ("NB",      r"NB  ($\mathbb{D}[Y]=4$)")]
 
-# DISPLAY names, matching make_tables.py's MODELS list and the prose in
-# 6_3_factormodel.tex. MedPois / MedNB were MedianPois / MedianNB here until
-# 19 Dec 2026, which named the same model two ways inside one section.
 MODELS = [("poisson",      "Poisson",            "parent"),
           ("nb",           "NB",                 "parent"),
           ("medpois",      "MedPois",            "orderstat"),
@@ -140,23 +56,11 @@ MODELS = [("poisson",      "Poisson",            "parent"),
           ("starnnf_id",   r"STAR-NN-$x$",       "starnn"),
           ("starnnf_sqrt", r"STAR-NN-$\sqrt{x}$", "starnn")]
 
-# Okabe-Ito, except STAR-NN, which is red by request. That guarantee covers the
-# Okabe-Ito SET, not a substitution into it, and this is the risky one: red and
-# STAR-G's vermillion #D55E00 sit close in hue and collapse toward the same
-# brown under deuteranopia / protanopia, and they are the two families a reader
-# most needs to separate. It is survivable only because there is no legend and
-# every model is NAMED, so colour groups rather than identifies. Set
-# STARG_AMBER = True to move STAR-G to Okabe-Ito's #E69F00 and restore the
-# separation.
 STARG_AMBER = False
 COLOR = {"parent": "#999999", "orderstat": "#0072B2",
          "starg": "#E69F00" if STARG_AMBER else "#D55E00",
          "starnn": "#B2182B"}
 
-# Matches the manuscript's notation (6_1_intro.tex, Eq. eq:inforate), where the bar
-# denotes the average over held-out points. The draft writes it with \shortoverline,
-# a \mkern-based tightened bar; mathtext parses neither \shortoverline nor \mkern, so
-# plain \overline stands in. Keep the symbol here in step with the draft macro.
 XLAB = r"$\overline{\mathrm{LPPD}}$"
 
 
@@ -240,9 +144,6 @@ def build(piv, fs):
         for sp in ("top", "right"):
             ax.spines[sp].set_visible(False)
 
-    # Named ONCE, on the left panel, and set AFTER the loop: under sharey the
-    # panels share one y axis, so a later panel's set_yticks() resets the
-    # shared labels to the numeric default and silently wipes the names.
     axes[0].set_yticks(POS)
     axes[0].set_yticklabels([l for _, l, _ in MODELS], fontsize=fs)
 
@@ -250,10 +151,6 @@ def build(piv, fs):
     fig.tight_layout(rect=(0, 0.02, 1, 1.0))
     fig.subplots_adjust(wspace=0.10)
 
-    # Pin the axis label a fixed gap below the lowest tick label, and centre it
-    # on the BLOCK OF PANELS. supxlabel centres on the figure, which includes
-    # the model-name column, and sits at a figure-relative y that drifts with
-    # FIGH.
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
     y0 = min(t.get_window_extent(renderer=r).y0

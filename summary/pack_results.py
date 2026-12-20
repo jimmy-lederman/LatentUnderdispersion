@@ -1,22 +1,9 @@
 #!/usr/bin/env python3
-"""Pack a sweep's per-cell CSVs into one file, so the repository ships one file
-instead of 24,000.
+"""Pack a sweep's per-cell CSVs into the single file the repository ships.
 
-The Section 6.3 sweep writes one single-row CSV per (dataset, model, seed) cell -- 8000 of
-them -- because that is what makes a SLURM array restartable. Those are the right thing on
-the cluster and the wrong thing in a clone: 4 KB of filesystem block per 200 bytes of data,
-and a checkout that takes minutes. This concatenates each directory into the packed file
-the repository ships, which make_tables.py and make_sparse_table.py read whenever the
-exploded directory is absent, so a reviewer runs exactly the same generator the author does.
-
-Rows are sorted by (dataset, model, seed) so the packed file is stable across runs and a
-re-pack produces no diff when nothing changed. RUN THIS AFTER RE-RUNNING A GRID: the packed
-copy is what ships, and nothing else updates it. Appendix D.3's timing columns were wrong
-in the reviewer tree for six weeks because a re-run grid was never re-packed.
-
-usage:  python3 summary/pack_results.py [dir ...]
-        with no arguments, packs the sweep behind Table 1 and Table D.1, and the
-        sparse-prior grid behind Table D.3.
+Usage: python3 summary/pack_results.py [dir ...]
+With no arguments, packs the Section 6.3 sweep and the Appendix D.3 sparse grid.
+Run this after re-running a grid: the packed copy is what ships.
 """
 import glob
 import os
@@ -28,11 +15,6 @@ ROOT   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT    = os.path.join(ROOT, "output", "synthetic", "factor_model")
 SUMM   = os.path.join(ROOT, "summary", "synthetic")
 
-# (exploded per-cell directory, packed file that ships). The source lives under output/
-# with the rest of the run output; the destination sits beside the generator that reads
-# it, because that is what a clone gets. These are NOT the same directory, and writing
-# the pack beside its source -- which this script used to do -- leaves the shipped copy
-# untouched and silently stale.
 DEFAULT = [
     (os.path.join(OUT, "results_stair"),
      os.path.join(SUMM, "factor_model", "results_stair.csv")),

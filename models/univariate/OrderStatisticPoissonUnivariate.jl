@@ -1,3 +1,4 @@
+# Section 6.2: univariate Poisson order statistic model.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/PoissonOrderPMF.jl")

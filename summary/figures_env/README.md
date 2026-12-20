@@ -2,10 +2,9 @@
 
 A second Julia environment, holding only what the panel scripts need to draw.
 
-The panel scripts are ports of the notebooks that made the published figures, and those
-notebooks used Plots.jl (GR), StatsPlots, ColorSchemes and LaTeXStrings. None of that is
-needed to fit a model, and GR is a slow build, so it is kept out of the main `Project.toml`
-that reviewers instantiate to run the experiments.
+The drawing scripts use Plots.jl (GR), StatsPlots, ColorSchemes and LaTeXStrings. None of
+that is needed to fit a model, and GR is a slow build, so it is kept out of the main
+`Project.toml` that reviewers instantiate to run the experiments.
 
 ```bash
 julia --project=summary/figures_env -e 'using Pkg; Pkg.instantiate()'

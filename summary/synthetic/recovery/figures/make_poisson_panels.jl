@@ -1,28 +1,5 @@
-# Panels for the Poisson half (a) of the Section 6.2 figure (fig:recoverpoisson).
-#
-#   julia --project=summary/figures_env \
-#         summary/synthetic/recovery/figures/make_poisson_panels.jl [paneldir] [sampledir]
-#
-# Port of revison_experiments/parameter_recovery_figure.ipynb, cells 2-5. The notebook
-# produced two kinds of piece per true order D, which were then laid out in Keynote:
-#
-#   lines_D_<d>.pdf          credible intervals for mu, the three models stacked
-#   hist_no_tick_t<t>d<d>.pdf  posterior over D for one model
-#
-# Both plot calls below are the notebook's, unchanged -- same red dashed truth line at
-# mu = 50, same xlims (38, 52.5), same lightcoral bars with a 2.5pt black edge, same
-# 175x100 canvas, same 0:.5:1 y ticks. Three things are no longer hand-edited:
-#
-#   * the notebook set t and d by hand and re-ran; this loops over all nine cells.
-#   * `save(...)` came from JLD and is not how Plots writes a figure; it is savefig.
-#   * x ticks appear on the BOTTOM histogram of each block only, which is how the
-#     published figure reads. The notebook had only the no-tick variant and the ticked
-#     one was made by editing the cell.
-#
-# y = 2:4 maps model 1 (Min) to the bottom and 3 (Max) to the top, which is the order the
-# published figure uses. Do not "sort" it.
-#
-# Reads output/synthetic/recovery_poisson/PoissonSampletype<t>D<D>.jld
+# Section 6.2 figure, Poisson half.
+#   julia --project=summary/figures_env summary/synthetic/recovery/figures/make_poisson_panels.jl
 
 using JLD, Statistics, StatsBase, Plots
 gr()
@@ -36,7 +13,7 @@ const TYPES = [1, 2, 3]          # 1 = Min (bottom), 2 = Med, 3 = Max (top)
 
 function main()
     mkpath(OUT)
-    # samples[type, d, 1, :] = mu draws, [.., 2, :] = D draws -- the notebook's layout
+    # samples[type, d, 1, :] = mu draws, [.., 2, :] = D draws, the notebook's layout
     first_f = joinpath(SAMPDIR, "PoissonSampletype1D1.jld")
     isfile(first_f) || error("missing $first_f -- the Section 6.2 Poisson grid lives in output/synthetic/recovery_poisson/")
     S = length(vcat(load(first_f, "samples")...))

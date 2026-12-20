@@ -1,18 +1,5 @@
-# Extract the Figure 9 and Figure 10 inputs from the information-gain grid.
-#
+# Figure 9 and Figure 10 inputs, extracted from the information-gain grid.
 #   julia --project=. summary/covid/compile_figdata.jl <infogain_dir> <outdir>
-#
-# Writes CSVs, because nothing in the repository currently turns these runs into the two
-# figures -- the versions in draft/figures/covid/ came from an ad-hoc session and cannot be
-# regenerated. These files are the reproducible input a plotting script can consume.
-#
-#   fig9_forecasts.csv   county, state, fips, day, arm, truth, lo05, lo95, median, hi95, hi975
-#   fig10_trajectories.csv  factor, day, mean, lo95, hi95        (pooled over aligned chains)
-#   fig10_loadings.csv      fips, factor, loading                (posterior mean theta/s_k)
-#
-# Both figures use the inferred arm; Figure 9 also needs the D = 1 arm for its Poisson
-# comparison. Factor labels are ALIGNED across chains on the phi trajectories before pooling
-# -- without that the chains' k=1 are unrelated objects and any pooled factor is meaningless.
 
 using JLD, Statistics, Printf, LinearAlgebra, Combinatorics, CSV, DataFrames
 
@@ -21,10 +8,6 @@ OUT  = ARGS[2]; mkpath(OUT)
 ROOT = abspath(joinpath(@__DIR__, "../.."))
 MASK_FIG9 = 101          # the only split containing all nine Figure 9 counties
 
-# Two namings in the wild: submit_infogain*.sbatch writes summary_chain<N>.jld into the
-# repo's durable output, while configs.sh's outfile_for writes diag_chain<N>.jld into the
-# scratch run directory. The eps = 0 campaign only ever produced the latter -- the durable
-# copies are not on the cluster -- so both are accepted rather than silently matching none.
 cf(d,m) = (p = joinpath(DIR,"D$(d)_mask$(m)"); isdir(p) ?
     sort(filter(f -> occursin(r"(summary|diag)_chain\d+\.jld$", f), readdir(p; join=true))) : String[])
 
@@ -99,10 +82,6 @@ println("Figure 9: forecast intervals for the nine panels, mask $MASK_FIG9")
 PANELS = [("Monroe","IL",17133),("Washington","LA",22117),("Macon","NC",37113),
           ("Stutsman","ND",38093),("Polk","WI",55095),("Jackson","MN",27063),
           ("DeKalb","MO",29063),("Box Butte","NE",31013),("Big Horn","WY",56003)]
-# Both interval conventions are emitted. The paper's forecast panels draw the 5-95% band
-# (that is what forecast_panelD.ipynb used); the 2.5-97.5% pair is kept because the rest of
-# this file and the information-gain tables are on 95% intervals, and having one file carry
-# two different meanings of "lo95" is how a figure quietly ends up mislabelled.
 f9 = DataFrame(county=String[], state=String[], fips=Int[], day=Int[], arm=String[],
                truth=Int[], lo05=Float64[], lo95=Float64[], median=Float64[],
                hi95=Float64[], hi975=Float64[])

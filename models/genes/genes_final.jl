@@ -1,9 +1,10 @@
+# Appendix E.6: negative binomial order statistic model for RNA-seq counts.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/NegBinPMF.jl")
 using LinearAlgebra
 using Base.Threads
-include("../genes_polya/PolyaGammaHybridSamplers.jl/src/pghybrid.jl")
+using PolyaGammaHybridSamplers
 
 using LogExpFunctions
 

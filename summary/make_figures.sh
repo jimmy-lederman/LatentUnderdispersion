@@ -1,43 +1,28 @@
 #!/usr/bin/env bash
-# Build the pieces of the hand-assembled figures.
+# Build the paper's figures.
 #
 #   bash summary/make_figures.sh
 #
-# Four figures in the draft are composed in Keynote from panel PDFs. Each panel script here
-# is a PORT of the notebook that actually produced that panel -- same library, same plot
-# call, same styling -- with the input repointed from the notebook's ad-hoc .jld files to
-# the campaign output a reviewer can regenerate. Panels land in
-# draft/figures/panels/<figure>/.
+# Figures 7 and 8 are generated end to end into draft/figures/. The other four
+# are assembled by hand in Keynote; this writes their panels, and the data
+# behind each panel, to draft/figures/panels/<figure>/.
 #
-# The drawing scripts run under summary/figures_env, a second Julia environment holding
-# Plots/StatsPlots/Colors/LaTeXStrings. The data exporters run under the main one. Set the
-# figures environment up once:
+# Drawing scripts run under summary/figures_env; data exporters run under the
+# main project. Set the figure environment up once:
 #
 #   julia --project=summary/figures_env -e 'using Pkg; Pkg.instantiate()'
 #
-# All sample inputs live under output/, by study: output/<study>/<campaign>/. Each script
-# takes its directory as an argument or an environment variable, so a different grid can be
-# drawn without moving anything; each script's header names the campaign it reads.
+# Inputs live under output/<study>/<campaign>/. Each script takes its directory
+# as an argument or an environment variable.
 #
-# PORTED SO FAR
-#   Section 7.1 (b)  posterior mean of D_k by direction   <- makeflightplot.ipynb
-#   Section 7.1 (c)  LAS east/west map                    <- makeflightplot2.ipynb
-#   Section 7.2      structure, phi_{k,t} panels          <- timecomponent.ipynb
-#   Section 7.2      structure, county maps               <- countymaps.ipynb
-#
-#   Section 7.1 (a)  posterior predictives, three routes  <- flightposteriorpredictive.ipynb
-#   Section 6.2      Poisson intervals + D histograms     <- parameter_recovery_figure.ipynb
-#   Section 6.2      negative binomial intervals          <- parameter_recovery_figure_nb.ipynb
-#   Section 7.2      forecast panels  <- forecast_panelD.ipynb, from the eps = 0 campaign's
-#                    derived CSVs in output/covid/figdata/ (see that script's header)
-#
-# The county maps need geopandas and plotly 5.x, which the main python does not have; set
-# STRUCTPY to an interpreter that does (on this machine, the `structure` conda env).
+# A step that fails does not stop the rest; failures are listed at the end. The
+# usual cause is run output that is not on this machine.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
 PANELS=draft/figures/panels
 FIGENV=summary/figures_env
+FACTORFIGS=summary/synthetic/factor_model/figures
 FAILED=()
 
 step() {
@@ -52,7 +37,26 @@ step() {
   fi
 }
 
-STRUCTPY="${STRUCTPY:-/opt/anaconda3/envs/structure/bin/python}"
+# The county maps need geopandas and plotly 5.x. Prefer $STRUCTPY, else any
+# python3 that can import both.
+find_structpy() {
+  local cand
+  for cand in "${STRUCTPY:-}" python3; do
+    [ -n "$cand" ] || continue
+    command -v "$cand" >/dev/null 2>&1 || continue
+    if "$cand" -c 'import geopandas, plotly' >/dev/null 2>&1; then
+      echo "$cand"; return 0
+    fi
+  done
+  return 1
+}
+
+step "Figure 7  [Section 6.3 information rate]" \
+  python3 "$FACTORFIGS/make_inforate_fig.py"
+
+# Seed 101 and CLIP=1.15 are what the published panel was drawn with.
+step "Figure 8  [Section 6.3 factor loadings, seed 101]" \
+  env CLIP=1.15 python3 "$FACTORFIGS/make_factorfig.py" 101
 
 step "Section 6.2 panels  [parameter recovery]" \
   bash -c "julia --project=$FIGENV summary/synthetic/recovery/figures/make_poisson_panels.jl &&
@@ -72,8 +76,8 @@ step "Section 7.2 forecast panels" \
 step "Section 7.2 structure, phi panels" \
   julia --project=$FIGENV summary/covid/figures/make_timecomponent.jl
 
-if [ -x "$STRUCTPY" ]; then
-  step "Section 7.2 structure, county maps" "$STRUCTPY" summary/covid/figures/make_countymaps.py
+if STRUCTPY_BIN=$(find_structpy); then
+  step "Section 7.2 structure, county maps" "$STRUCTPY_BIN" summary/covid/figures/make_countymaps.py
 else
   echo
   echo "skipped: county maps need geopandas + plotly 5.x; set STRUCTPY to such an interpreter"
@@ -87,8 +91,9 @@ else
   echo " ${#FAILED[@]} step(s) did not complete:"
   for f in "${FAILED[@]}"; do echo "   - $f"; done
   echo
-  echo " The usual cause is missing run output: the flights campaign is produced on the"
-  echo " cluster and has to be copied into output/flights/revisionsamples/ first."
+  echo " The usual cause is missing run output. The flights and COVID grids are"
+  echo " produced on the cluster and have to be copied into output/ first;"
+  echo " Figure 8 needs the sample files under output/synthetic/factor_model/."
 fi
 echo "=============================================================="
-echo "Panels are in $PANELS/. The final arrangement of each figure is done by hand."
+echo "Figures 7 and 8 are in draft/figures/; panels are in $PANELS/."

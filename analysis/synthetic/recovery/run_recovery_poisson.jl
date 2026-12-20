@@ -1,32 +1,10 @@
 # Section 6.2 parameter recovery, Poisson order statistics.
-#
-#   julia --project=. analysis/synthetic/run_recovery_poisson.jl [outdir]
-#
-# Ported from revison_experiments/parameter_recovery.ipynb, which is the only place this
-# experiment ever existed. The notebook is not tracked and depended on an absolute path on
-# the author's machine; nothing else about the design is changed here, so re-running this
-# reproduces the grid behind Figure fig:recoverpoisson and the (currently commented-out)
-# table:poisrecover.
-#
-# DESIGN (draft Section 6.2). For each D in {1, 5, 9} and each of Min / Med / Max, draw
-# N = 500 training and 250 test points from OrderStatistic(Poisson(mu = 50), D, j), where
-# j = 1 (Min), (D div 2) + 1 (Med), or D (Max), then fit the matching model with D and the
-# shifted-/odd-binomial order prior both free. Dmax = 15, mu ~ Gamma(1, 0.01),
-# q ~ Beta(1, 1). Eight chains, 500 retained samples each after 5000 warmup, no thinning.
-#
-# D IS INITIALIZED AT 1 (constantinit). That is deliberate and is what the draft's MinPois
-# discussion is about: the Min model cannot climb away from D = 1 because D moves the mean
-# and the dispersion together. Do not "fix" it without rewriting that paragraph.
-#
-# Writes one .jld per (type, D) holding the raw per-chain samples, plus results.jld holding
-# the 6 summary statistics per cell. summarize_recovery.jl turns those into the numbers the
-# draft quotes. The figure itself is assembled by hand from panel PDFs -- see
-# summary/synthetic/recovery/summarize_recovery.jl.
+#   julia --project=. analysis/synthetic/recovery/run_recovery_poisson.jl [outdir]
 
 using Distributions, JLD, Random
 
 const ROOT = abspath(joinpath(@__DIR__, "..", "..", ".."))
-include(joinpath(ROOT, "revison_experiments", "mcmc_stuff.jl"))
+include(joinpath(ROOT, "helper", "mcmc_stuff.jl"))
 include(joinpath(ROOT, "models", "univariate", "OrderStatisticPoissonUnivariate.jl"))
 
 const OUT = length(ARGS) >= 1 ? ARGS[1] : joinpath(ROOT, "output", "synthetic", "recovery_poisson")

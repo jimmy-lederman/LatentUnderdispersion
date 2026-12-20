@@ -1,3 +1,4 @@
+# Poisson factor model (Section 6.3 baseline arm).
 include("../../helper/MatrixMF.jl")
 using Distributions
 using LinearAlgebra
@@ -94,12 +95,3 @@ function backward_sample(model::PoissonMF, data, state, mask=nothing)
     state = Dict("U_NK" => U_NK, "V_KM" => V_KM, "d" => dhyper)
     return data, state
 end
-
-# N = 100
-# M = 100
-# K = 10
-# a = b = c = d = 1
-# model = poissonMF(N,M,K,a,b,c,d)
-# # data, state = forward_sample(model)
-# # posteriorsamples = fit(model, data)
-# fsamples, bsamples = gewekeTest(model, ["U_NK", "V_KM"], nsamples=1000, nburnin=100, nthin=1)

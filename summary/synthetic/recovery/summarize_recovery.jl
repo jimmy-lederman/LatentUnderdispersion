@@ -1,21 +1,5 @@
-# Section 6.2 results: the parameter-recovery numbers behind Figure fig:recoverpoisson and
-# the two tables (table:poisrecover, table:nbrecover) that currently sit commented out in
-# draft/sections_revison2/6_2_parameter_recovery.tex.
-#
-#   julia --project=. analysis/synthetic/summarize_recovery.jl [poisson_dir] [negbin_dir]
-#
-# Reads the .jld files written by run_recovery_poisson.jl and run_recovery_negbin.jl and
-# prints, per cell:
-#   * the posterior mean of each parameter (what the commented-out tables report)
-#   * the 95% equal-tailed credible interval (what the figure draws)
-#   * the posterior mass on the TRUE D, for the Poisson models, since the draft's MinPois
-#     argument is about exactly that mass sitting at D = 1 instead
-#   * ESS and split-Rhat on the identified functionals
-#
-# Also writes draft/tables/recovery_poisson.tex and recovery_negbin.tex -- the tabular
-# only; the float, caption and label live in 6_2_parameter_recovery.tex, where both tables
-# are currently commented out. The figure is assembled by hand from panel PDFs and has no
-# generator in this repository.
+# Section 6.2 results: the parameter-recovery tables.
+#   julia --project=. summary/synthetic/recovery/summarize_recovery.jl [poisson_dir] [negbin_dir]
 
 using JLD, Statistics, Printf
 
@@ -96,15 +80,6 @@ function negbin_section()
 end
 
 
-# ---------------------------------------------------------------------------------------
-# LaTeX emission. Both tables report the POSTERIOR MEAN of each parameter per cell, which
-# is what the commented-out tabulars in 6_2_parameter_recovery.tex carry. The credible
-# intervals printed above are what the figure draws and are deliberately not tabulated.
-
-# A run on anything outside the repository's output/ tree -- a fixture, a scratch copy, a
-# one-off grid -- must NOT touch draft/tables/. Overwriting a real table with fixture
-# numbers is silent and survives into the PDF; it happened once. Legitimate overrides
-# (INFOGAINDIR=infogain_eps0, a re-run under output/) stay inside output/ and still write.
 const OUTROOT = abspath(joinpath(ROOT, "output"))
 writes_draft(dir) = startswith(abspath(dir), OUTROOT)
 const TABLEDIR = joinpath(ROOT, "draft", "tables")
@@ -150,7 +125,7 @@ function write_negbin_table()
     res, plist, types, D = load(rf, "results"), load(rf, "plist"), load(rf, "types"), load(rf, "D")
     rows = String[]
     for (pi_, p) in enumerate(plist)
-        # column 4 is the implied mean alpha(1-p)/p, column 3 is p -- NOT the raw alpha in
+        # column 4 is the implied mean alpha(1-p)/p, column 3 is p, NOT the raw alpha in
         # column 2, which is the shape and is not what the table claims to report
         cells = [@sprintf("%.2f & %.2f", res[t, pi_, 4], res[t, pi_, 3]) for t in types]
         push!(rows, @sprintf("\$D=%d\$ \$p=%s\$ & %s \\\\", D,

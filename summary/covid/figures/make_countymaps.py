@@ -1,27 +1,4 @@
-# Regenerate the Section 7.2 structure figure's county maps from the eps = 0 grid.
-#
-# This is the map cell of countymaps.ipynb, turned into a script and run over the three factors
-# the caption describes instead of by hand-editing x1 -> x2 -> x3 between runs.
-#
-# The binning had to change, and for a substantive reason rather than a cosmetic one. theta is
-# on the simplex here (each factor's county loadings sum to 1), so the raw values run from about
-# 2e-5 to 0.19 and the notebook's binning_endpoints=[.1, 1, 10, 100] would drop essentially every
-# county into the lowest bin. Worse, raw simplex loadings make the three maps mutually
-# incomparable: every column sums to 1 regardless of how much of the epidemic that factor
-# actually carries.
-#
-# So each factor's loadings are multiplied by that factor's peak phi. Since
-# mu_{i,t} = Y_{i,t-1} + sum_k theta_{i,k} phi_{k,t}, the plotted quantity
-#
-#     theta_{i,k} * max_t phi_{k,t}
-#
-# is county i's expected contribution from factor k, in cases per day, at that factor's peak.
-# That is directly interpretable, it is comparable across the three maps, and it lands in a range
-# where endpoints [1, 10, 100, 1000] give the same five-class spread the original [.1, 1, 10, 100]
-# gave -- one decade over, because the national scale now sits in phi rather than theta.
-#
-# Needs the `structure` conda env (geopandas + the plotly 5.x figure_factory):
-#   /opt/anaconda3/envs/structure/bin/python figures/covid/structure/make_countymaps.py
+# Section 7.2 structure figure: the county maps. Needs geopandas and plotly 5.x.
 
 import os
 import warnings
@@ -32,9 +9,6 @@ import plotly.io as pio
 
 warnings.filterwarnings("ignore")
 
-# Kaleido stamps a "Loading [MathJax]/extensions/MathMenu.js" box into the corner of every
-# PDF it writes unless MathJax is disabled. Nothing here renders TeX, so turn it off --
-# otherwise the artifact rides into the Keynote slide.
 try:
     pio.kaleido.scope.mathjax = None
 except Exception:
@@ -47,9 +21,6 @@ INDIR = os.environ.get("STRUCTDIR", os.path.join(
     HERE, "..", "..", "..", "output", "covid", "structure", "full_samples_eps0"))
 SUFFIX = os.environ.get("MAPSUFFIX", "_eps0")
 
-# county loadings, and the time curves they are scaled by. UFILE/VFILE let a different
-# run be mapped without copying the script: the K=3 K-grid run writes revision_U_NK.csv
-# and revision_V_KM.csv, the published eps=0 grid wrote the *5D.csv pair.
 df2 = pd.read_csv(os.path.join(INDIR, os.environ.get("UFILE", "revision_U_NK5D.csv")))
 V_KM = pd.read_csv(os.path.join(INDIR, os.environ.get("VFILE", "revision_V_KM5D.csv"))).to_numpy()
 
@@ -67,9 +38,6 @@ blues9 = [
     "rgb(8,48,107)",
 ]
 
-# spring, summer, late-autumn -- peaks 1, 2 and 4 of five, matching the time panels. At any
-# other K there is no such hand-picked list, so map every factor in peak-date order, which
-# is the order make_timecomponent.jl lays the time panels out in. KLIST overrides either way.
 K = V_KM.shape[0]
 if "KLIST" in os.environ:
     KLIST = [int(x) for x in os.environ["KLIST"].split(",")]

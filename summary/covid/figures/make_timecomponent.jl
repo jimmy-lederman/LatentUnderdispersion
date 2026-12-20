@@ -1,24 +1,4 @@
-# Regenerate the Section 7.2 structure figure's time panels from the eps = 0 grid.
-#
-# This is cell 4 of timecomponent.ipynb, turned into a script and pointed at the new CSVs.
-# Three things had to change, and none of them is cosmetic:
-#
-#   1. DATES. The driver sets Y0_N = column 1 and Y_NM = columns 2:end, so phi's t = 1 is the
-#      SECOND day of usafull_final.csv -- 12 March, not 11 March. The notebook plotted
-#      date1:date2 = 11 Mar .. 31 Dec, which is 296 points against 295 columns.
-#
-#   2. Y SCALE. theta is on the simplex in this parameterisation (columns sum to 1), so phi
-#      carries the entire scale: phi_{k,t} is now exactly factor k's total expected contribution
-#      to the national daily count at t, and it peaks near 1.1e5 rather than 2.75. The old
-#      ylims=(0, 2.75) / yticks=[0, 1.5, 3, 4.5] would clip every curve to nothing.
-#
-#   3. KLIST. The caption describes the spring, summer and late-autumn waves. Those are peaks
-#      1, 2 and 4 of five in chain 4 -- NOT 1, 2, 3. Taking the first three would substitute the
-#      October wave for the flu-season one the caption discusses.
-#
-# The ylim is shared across the three panels, as in the original, so their relative magnitudes
-# stay readable: the late-autumn factor really is ~3.5x the spring one.
-#
+# Section 7.2 structure figure: the phi_{k,t} time panels.
 #   julia --project=summary/figures_env summary/covid/figures/make_timecomponent.jl
 
 using CSV, DataFrames, Plots, Dates, Plots.Measures
@@ -45,9 +25,6 @@ dates = date1 .+ Day.(0:M-1)
 date2 = dates[end]
 @assert date2 == Date(2020, 12, 31) "expected the series to end 31 Dec, got $date2"
 
-# At K=5 the caption's three waves are peaks 1, 2 and 4 -- see note 3. At any other K
-# there is no such hand-picked list, so plot every factor in peak-date order, which is the
-# order the caption reads them in. KLIST overrides either way.
 klist = haskey(ENV, "KLIST") ? parse.(Int, split(ENV["KLIST"], ",")) :
         (K == 5 ? [1, 2, 4] : sort(1:K, by = k -> argmax(V_KM[k, :])))
 peaks = [argmax(V_KM[k, :]) for k in klist]
@@ -56,9 +33,6 @@ for (k, p) in zip(klist, peaks)
     println("  k=$k  $(dates[p])  $(round(maximum(V_KM[k, :]), sigdigits=4))")
 end
 
-# The ylim is shared across the panels so their relative magnitudes stay readable. 1.2e5
-# is the published K=5 value; for any other run take 1.2x the largest plotted factor and
-# round up to a whole number of ticks, so nothing is clipped and the labels stay round.
 function autoylim(v)
     step = 10.0 ^ floor(log10(v / 3))
     step * ceil(v * 1.2 / (3 * step)) * 3

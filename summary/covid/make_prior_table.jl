@@ -1,25 +1,5 @@
-# Table E.3: what the gamma-Markov prior on phi_{k,t} is worth, with and without inferring
-# the order D_{i,t}.
-#
+# Table E.3: the gamma-Markov prior on phi_{k,t} against an iid phi prior.
 #   julia --project=. summary/covid/make_prior_table.jl [markov_dir] [iid_dir]
-#
-# This is the one COVID table summarize_covid.jl cannot write. It pairs TWO grids that
-# differ only in the phi prior -- output/covid/infogain_eps0 (gamma-Markov, the paper's
-# model) against output/covid/infogain_iidphi (independent phi) -- and one invocation of
-# that script only ever reads one grid. Everything else about the two campaigns is
-# byte-identical; see cluster/covid/submit_infogain_iidphi.sbatch,
-# whose header records that it differs from submit_infogain_eps0.sbatch only in IIDPHI.
-#
-# ESTIMATOR. Information rates are PER-CHAIN -- each chain scored on its own draws, then
-# averaged -- for the reason spelled out at length in summarize_covid.jl: pooling the four
-# chains with a logsumexp is only correct if they sample one posterior, and at mu Rhat 1.23
-# they do not, so it quietly rewards the arms that mix worst. The two margins are paired
-# WITHIN a split before averaging, and the interval is two standard errors combining the
-# spread across splits with the spread across chains within a split, exactly as in the
-# information-gain table.
-#
-# Writes draft/tables/covid_prior.tex -- the tabular only; the float, caption and label
-# live in E_sectionCaseStudies.tex.
 
 using JLD, Statistics, Printf
 
@@ -27,10 +7,6 @@ const ROOT = abspath(joinpath(@__DIR__, "..", ".."))
 const MARKOV = length(ARGS) >= 1 ? ARGS[1] : joinpath(ROOT, "output/covid/infogain_eps0")
 const IID    = length(ARGS) >= 2 ? ARGS[2] : joinpath(ROOT, "output/covid/infogain_iidphi")
 
-# A run on anything outside the repository's output/ tree -- a fixture, a scratch copy, a
-# one-off grid -- must NOT touch draft/tables/. Overwriting a real table with fixture
-# numbers is silent and survives into the PDF; it happened once. Legitimate overrides
-# (INFOGAINDIR=infogain_eps0, a re-run under output/) stay inside output/ and still write.
 const OUTROOT = abspath(joinpath(ROOT, "output"))
 writes_draft(dir) = startswith(abspath(dir), OUTROOT)
 const TABLEDIR = joinpath(ROOT, "draft", "tables")
@@ -41,9 +17,6 @@ const TYPE   = 4
 const BASE_D = 1      # Poisson baseline
 const INF_D  = 0      # D inferred
 
-# Both namings, as in summarize_covid.jl: the submit scripts write summary_chain<N>.jld,
-# configs.sh's outfile_for writes diag_chain<N>.jld, and the eps = 0 and iid-phi campaigns
-# only ever produced the latter.
 function path(dir, D, m, c)
     cell = joinpath(dir, "D$(D)_mask$(m)")
     for nm in ("summary_chain$(c).jld", "diag_chain$(c).jld")
@@ -60,9 +33,6 @@ end
 
 complete(dir, D) = [m for m in MASKS if all(have(dir, D, m, c) for c in CHAINS)]
 
-# Two standard errors of a mean difference whose per-split values are vectors of per-chain
-# differences: the between-split spread and the within-split between-chain spread added in
-# quadrature. Same convention as summarize_covid.jl.
 function se2(perSplit)
     length(perSplit) > 1 || return NaN
     allv = reduce(vcat, perSplit)
@@ -96,7 +66,7 @@ function main()
     for name in ("markov", "iid")
         ms = intersect(keys(pc[(name, INF_D)]), keys(pc[(name, BASE_D)]))
         # the baseline's chains agree closely, so each arm chain is compared against the
-        # baseline's SPLIT MEAN -- a chain index means nothing across arms
+        # baseline's SPLIT MEAN, a chain index means nothing across arms
         per = [pc[(name, INF_D)][m] .- mean(pc[(name, BASE_D)][m]) for m in ms]
         rowgain[name] = (mean(reduce(vcat, per)), se2(per))
     end

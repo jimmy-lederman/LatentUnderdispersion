@@ -1,7 +1,8 @@
+# Appendix E.5: Poisson order statistic model for bird abundance, with covariates.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/PoissonOrderPMF.jl")
-include("../genes_polya/PolyaGammaHybridSamplers.jl/src/pghybrid.jl")
+using PolyaGammaHybridSamplers
 using Distributions
 using LinearAlgebra
 using Base.Threads
@@ -61,14 +62,6 @@ function forward_sample(model::birdsCov; state=nothing, info=nothing, constantin
 
 
 
-    #Z_NMK = zeros(Int, model.N, model.M, model.K)
-    # for n in 1:model.N
-    #     for m in 1:model.M
-    #         for k in 1:model.K
-    #             Z_NMK[n,m,k] = rand(Poisson(state["U_NK"][n,k]*state["V_KM"][k,m]))
-    #         end
-    #     end
-    # end
     data = Dict("Y_NM" => Y_NM)
     #state = Dict("U_NK" => state["U_NK"], "V_KM" => state["V_KM"])
     return data, state 

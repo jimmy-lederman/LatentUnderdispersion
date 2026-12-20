@@ -1,20 +1,6 @@
-# Library: one cell of the Section 6.3 production run (see run_task.jl): fit (dataset, model, seed),
-# evaluate, and write a single CSV row. Designed for cluster array jobs or
-# local parallel driving; cells are independent.
-#
-# Driven by run_task.jl, one array task at a time; cells are independent.
+# One cell of the Section 6.3 sweep: fit (dataset, model, seed), evaluate, write a CSV row.
 #   dataset: CMP | GC | Poisson | NB
-#   model:   poisson | medpois | nb | mednb | star_id | star_sqrt
-#            | starnnf_id | starnnf_sqrt
-#   seed:    mask/replicate seed (1..25)
-# Defaults: nsamples=1000 nburnin=5000 nthin=5 nchains=4  (2x the paper's
-#   retained samples, so every model clears ESS >= 1000 on evaluated
-#   functionals with margin)
-#
-# Output row (results/<dataset>_<model>_<seed>.csv):
-#   dataset,model,seed,inforate,essmu_bulk_med,essmu_bulk_min,essmu_tail_med,
-#   essmu_tail_min,rhatmu_rank_med,rhatmu_rank_max,essll_bulk,essll_tail,rhatll_rank,
-#   time_s,iters_per_chain
+#   model:   poisson | medpois | nb | mednb | star_id | star_sqrt | starnnf_id | starnnf_sqrt
 
 include("../../../../models/factormodels/STARMFNN.jl")
 include("../../../../models/factormodels/STARMFG.jl")
@@ -22,19 +8,14 @@ include("../../../../models/factormodels/OrderStatisticPoissonMF.jl")
 include("../../../../models/factormodels/OrderStatisticNegBinMF.jl")
 include("../../../../models/factormodels/PoissonMF.jl")
 include("../../../../models/factormodels/NegBinMF.jl")
-include("../../../../revison_experiments/mcmc_stuff.jl")
+include("../../../../helper/mcmc_stuff.jl")
 using JLD
 using CSV, DataFrames
 using Combinatorics
 using Random
 using Statistics
-# QUALIFIED, not `using`: mcmc_stuff.jl (included above) defines its own
-# ess(::AbstractVector; maxlag), so a bare `using` leaves that definition
-# winning in Main and every ess(A; kind=...) call below fails with a
-# MethodError. Julia warns about the clash at include time but the failure
-# only surfaces at the first cell.
 import MCMCDiagnosticTools as MCD
-# Sweep output lives under output/, with every other run output -- not beside this
+# Sweep output lives under output/, with every other run output, not beside this
 # script. SWEEPDIR overrides.
 const SWEEP = get(ENV, "SWEEPDIR",
     abspath(joinpath(@__DIR__, "..", "..", "..", "..", "output", "synthetic", "factor_model")))
@@ -46,11 +27,6 @@ const K = 3
 function run_one(dataset::String, mname::String, seed::Int;
                  NSAMPLES::Int=5000, NBURNIN::Int=5000, NTHIN::Int=1, NCHAINS::Int=4)
 
-    # One cell of the Section 6.3 sweep: a freshly drawn dataset per seed, so
-    # replicates vary the dataset AND its heldout mask and the reported SE is a
-    # sampling SE over datasets rather than Monte Carlo error over splits of one
-    # matrix. The datasets come from gen/make_datasets_stair.R; point STAIRDATA
-    # at them if they are not under the default sweep directory.
     datadir = get(ENV, "STAIRDATA", joinpath(SWEEP, "stair_data"))
     datafiles = Dict(d => "$(d)_Y_$(seed).csv" for d in ("CMP", "GC", "Poisson", "NB"))
     resroot = "results_stair"
@@ -64,11 +40,6 @@ function run_one(dataset::String, mname::String, seed::Int;
     uvp(st) = vec(st["U_NK"] * st["V_KM"]) .* (1 - st["p"]) ./ st["p"]  # NB identified mean
     registry = Dict(
         "poisson"      => (() -> PoissonMF(N, M, K, 1.0, 1.0, 1.0, 0.01), Dict(), uv),
-        # Dmax = 9, matching the OddBinomial(9,.5) prior stated in Section 6.3. Was 15:
-        # the posterior never approached that boundary (largest inferred D = 5, on GC),
-        # paired heldout IR differences between Dmax 9 and 15 covered zero on all four
-        # DGPs across 8 seeds, and 9 is ~1.3x faster because the D-update scores 5
-        # candidates rather than 8.
         "medpois"      => (() -> OrderStatisticPoissonMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 9, 2, 0.5),
                            Dict(), uv),
         "nb"           => (() -> NegBinMF(N, M, K, 1.0, 1.0, 1.0, 0.01, 1.0, 1.0), Dict(), uvp),
@@ -101,25 +72,11 @@ function run_one(dataset::String, mname::String, seed::Int;
         chain_ll[s, 1, ch] = mean(evalulateLogLikelihood(model, st, data, nothing, i, j)
                                   for (i, j) in heldout)
     end
-    # Diagnostics, on the standard estimators. This used to be a second pass
-    # (recompute_diag.jl) over the saved samples, because the sweep originally reported
-    # ess_multichain from revison_experiments/mcmc_stuff.jl, which CONCATENATES the four
-    # chains end to end and so cannot see between-chain disagreement. Computing it here
-    # costs nothing -- the chains are already in memory -- and removes the possibility of
-    # the two passes disagreeing about what they measured.
-    #
-    # MCMCDiagnosticTools wants (draws, chains, params); chain_mu is (draws, params,
-    # chains), hence the permute.
     A = permutedims(chain_mu, (1, 3, 2))
     L = permutedims(chain_ll, (1, 3, 2))
     essmu_bulk = [MCD.ess(A[:, :, p:p]; kind = :bulk) for p in 1:size(A, 3)]
     essmu_tail = [MCD.ess(A[:, :, p:p]; kind = :tail) for p in 1:size(A, 3)]
     rhmu_rank  = [MCD.rhat(A[:, :, p:p]; kind = :rank) for p in 1:size(A, 3)]
-    # A per-slice call returns a 1-ELEMENT VECTOR, not a scalar, so the
-    # comprehensions above build a Vector{Vector{Float64}}; filtering that with
-    # isfinite throws. Flatten before filtering. Likewise L has one parameter,
-    # so its diagnostics come back as 1-vectors that the %.1f formats below
-    # cannot take -- unwrap them with only().
     fin(v) = (w = filter(isfinite, reduce(vcat, v; init = Float64[]));
               isempty(w) ? [NaN] : w)
     essmu_bulk, essmu_tail, rhmu_rank = fin(essmu_bulk), fin(essmu_tail), fin(rhmu_rank)
@@ -129,11 +86,6 @@ function run_one(dataset::String, mname::String, seed::Int;
     rhll_rank  = scalarize(MCD.rhat(L; kind = :rank))
     ir = evaluateInfoRate(model, data, vcat(samples_lst...), mask=mask, verbose=false)
 
-    # save posterior samples (Float32, chain-major: global index (ch-1)*NSAMPLES+s)
-    # so metrics can be recomputed later without refitting. ~2-4 MB/cell.
-    # SAVESAMPLES=0 skips the ~2-4 MB/cell posterior dump. Default 1; the sweep
-    # sets it to 0 for all but the arms
-    # whose factor recovery is actually scored.
     if get(ENV, "SAVESAMPLES", "1") == "1"
     sampdir = joinpath(SWEEP, resroot, "samples")
     mkpath(sampdir)

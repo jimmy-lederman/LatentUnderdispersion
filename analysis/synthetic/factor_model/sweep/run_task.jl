@@ -1,13 +1,6 @@
-# One array task of the Section 6.3 sweep: a freshly drawn dataset per seed
-# (gen/make_datasets_stair.R) rather than one fixed matrix per DGP. Loads
-# packages/models ONCE, then runs all of this task's cells in-process
-# (round-robin: cells task_id, task_id + njobs, ...). Skips completed cells;
-# a cell failure is logged and does not kill the task.
-#
-# Writes to results_stair/, which summary/pack_results.py packs into the
-# results_stair.csv the tables are built from.
-#
-# Usage: julia --project=../../../.. run_task.jl <task_id> <njobs>
+# One array task of the Section 6.3 sweep. Writes to results_stair/, which
+# summary/pack_results.py packs into results_stair.csv.
+#   julia --project=../../../.. run_task.jl <task_id> <njobs>
 
 include("cell_lib.jl")
 

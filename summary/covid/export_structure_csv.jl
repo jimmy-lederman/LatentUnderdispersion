@@ -1,32 +1,5 @@
-# Rebuild the Section 7.2 structure-figure inputs (Figure COVID_structure) from the eps = 0
-# grid, replacing the hand-maintained CSVs under figures/covid/structure/full_samples_usa.
-#
-# The old path (timecomponent.ipynb) loaded a chain file and took ONE posterior draw:
-#     sample = vcat(sample1)[end]
-#     CSV.write("revision_U_NK5D.csv", DataFrame(sample["U_NK"], :auto))
-# That is not available any more and not worth restoring. The durable companion drops the
-# theta trace on purpose -- it is the single largest array in the file -- and keeps only the
-# per-segment sufficient statistics S1th/S2th. So theta here is a POSTERIOR MEAN, recovered
-# as sum(S1th) / sum(segn) over the post-burn-in segments. phi keeps its full trace, and is
-# averaged over the same window so the two are consistent.
-#
-# Two consequences for the figure, both wanted:
-#   * the county maps are smoother than the old single-draw maps, because they no longer
-#     carry one draw's Monte Carlo noise;
-#   * theta is on the SIMPLEX in this parameterisation (each factor's loadings sum to 1), so
-#     phi carries the whole scale. The old notebook's hardcoded ylims=(0, 2.75) / yticks
-#     [0, 1.5, 3, 4.5] are for the old unnormalised scale and will NOT fit; the companion
-#     script writes the observed range instead of guessing.
-#
-# Factors are permutable, so an index in a fresh run means nothing. The paper's caption tells
-# a chronological story (k = 1 the initial wave, k = 2 the Southeast, k = 3 the flu-season
-# resurgence), so the columns are REORDERED by the PEAK DAY of phi, earliest first.
-# The centroid and mass share of every factor are printed so the caption can be checked
-# against the run rather than assumed.
-#
-# Usage:
+# Section 7.2 structure-figure inputs, from the eps = 0 grid.
 #   julia --project=. summary/covid/export_structure_csv.jl [cell] [chain] [outdir]
-# defaults: D0_mask101, chain 1, figures/covid/structure/full_samples_usa
 
 using JLD, CSV, DataFrames, Statistics, Printf, LinearAlgebra
 
@@ -40,11 +13,6 @@ outdir = length(ARGS) >= 3 ? ARGS[3] :
 
 cfile(c) = joinpath(GRID, cell, "summary_chain$(c).jld")
 
-# theta posterior mean from the per-segment sufficient statistics. segn covers EVERY sweep,
-# warm-up included, so the burn-in segments have to be dropped: with nseg segments of equal
-# length, burnin sweeps span the first burnin/(nsweeps/nseg) of them. Getting this wrong
-# silently mixes warm-up into the figure, which is exactly the kind of error that does not
-# announce itself -- the maps would just look slightly wrong.
 function theta_mean(d)
     S1 = d["S1th"]::Array{Float32,3}
     segn = d["segn"]::Vector{Int}
@@ -79,13 +47,6 @@ K, M = size(PH); N = size(TH, 1)
 centroid(k) = sum((1:M) .* PH[k, :]) / sum(PH[k, :])
 peakday(k)  = argmax(PH[k, :])
 share(k)    = sum(PH[k, :]) / sum(PH)
-# Ordered by PEAK, not by centroid. The centroid is a mass-weighted mean day, and under the
-# simplex parameterisation phi carries the national case scale, which grows about five orders
-# of magnitude across 2020 -- so the centroid tracks that baseline growth rather than the wave,
-# and factors with clearly separated peaks come out with near-identical centroids. On chain 1
-# the April / May / July factors score 145.0 / 142.6 / 146.2, a 4-day spread for peaks 100 days
-# apart. Ordering by argmax puts the same wave at the same index across chains; ordering by
-# centroid does not.
 ord = sortperm([peakday(k) for k in 1:K])
 println("\nfactors, reordered earliest-peak first:")
 println("  new k   old k   peak (day)   centroid (day)   mass share   phi max")
@@ -94,9 +55,6 @@ for (newk, oldk) in enumerate(ord)
             newk, oldk, peakday(oldk), centroid(oldk), share(oldk), maximum(PH[oldk, :]))
 end
 
-# ---- cross-chain cosine, so "the factors we show are similar" is checked, not assumed -----
-# Compared on phi because that is what the alignment in summarize_covid.jl uses, and on the
-# REORDERED columns, which is what the figure will actually draw.
 others = [c for c in 1:4 if c != chain && isfile(cfile(c))]
 if isempty(others)
     println("\nno sibling chains present; cross-chain similarity not checked")

@@ -1,26 +1,4 @@
-# Median-of-D Negative Binomial competitor for Section 7.1, with the same hierarchical
-# treatment of the route-level scale as flights.jl.
-#
-#   Y_i     ~ median of D iid NB(r_k, p_k),   k = route[i],   D FIXED
-#   r_k | b ~ Gamma(a, rate b),  b ~ Gamma(a0, rate b0)    (as in flights.jl)
-#   p_k     ~ Beta(alpha_p, beta_p)
-#
-# MOTIVATION. With a Poisson parent the achievable dispersion is a DISCRETE ladder --
-# Var/Mean = 1.00, 0.45, 0.29, 0.21, 0.17 for D = 1, 3, 5, 7, 9 at mu = 136 -- and 57% of
-# routes have empirical dispersion in the gap between the D=3 and D=1 rungs, while ~45
-# routes are overdispersed and cannot be represented at all. A NegBin parent has dispersion
-# 1/p, so median-of-D NB reaches f(D)/p for continuous p: it fills the ladder and covers
-# dispersion > 1.
-#
-# D IS FIXED, NOT INFERRED, and that is the point. Dispersion is f(D_k)/p_k, so D_k and p_k
-# are identified only jointly through it; with D free the two trade off along a ridge and
-# neither is pinned. Holding D fixed leaves p_k to carry dispersion continuously, which it
-# can, and the arm reported in Section 7.1 is the D = 9 one the text describes ("a
-# continuous dispersion parameter p_k and fixed order D_k = 9"). The earlier D-inferring
-# variant is archived under flights_old/revision2/flights_mednb.jl; it appeared in no table.
-#
-# Augmentation is the one the genes model uses (models/genes/genes_final.jl):
-#   sum of the D latent NB draws  ->  CRT  ->  Beta/Gamma conjugacy for p_k and r_k.
+# Section 7.1 competitor: median-of-D negative binomial, hierarchical route scale.
 
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
@@ -64,11 +42,6 @@ end
 function sampleCRT_nb(Y, R)
     Y <= 0 && return 0
     Y == 1 && return 1
-    # Allocation-free. The idiomatic form, 1 + sum(rand.(Bernoulli.([R/(R+i-1) for i in 2:Y]))),
-    # builds three O(Y) temporaries per call. Here Y is the latent NB sum, roughly
-    # D * mean ~ 760 for the flights data, and the call happens once per flight per sweep
-    # (42,773 times), so that is ~32M draws behind ~128k array allocations every sweep.
-    # Same draws, same distribution: rand() < R/(R+i-1) is rearranged to avoid the divide.
     c = 1
     @inbounds for i in 2:Y
         rand() * (R + i - 1) < R && (c += 1)
@@ -117,44 +90,11 @@ function forward_sample(model::flights_NB; state = nothing, info = nothing)
     return Dict("Y_NM" => Y_NM), state
 end
 
-# ---------------------------------------------------------------------------------------
-# The p_k update.
-#
-# The conjugate step cannot learn p at this data scale: p | . ~ Beta(a + D*n*r, b + Z2)
-# with Z2 the latent sum drawn UNDER the current p, so the conditional is centred on where
-# it already is (measured: from starts 0.15/0.30/0.60/0.90 it moved to 0.143/0.282/0.587/
-# 0.898 in 300 sweeps). The informative direction changes dispersion at FIXED mean, and
-# that direction moves p and r together via r = mu*p/(1-p) -- a coordinate move cannot
-# follow it.
-#
-# So reparameterise (r, p) -> (mu, p) and update p | mu. The Jacobian of r = mu*p/(1-p) at
-# fixed mu is dr/dmu = p/(1-p), giving the log-weight below. Scoring is on the OBSERVED Y
-# through the order-statistic pmf, not on latent draws generated under the current p.
-# Verified beforehand that a route's own flights do pin its dispersion this way: implied
-# dispersion at the profile maximum matched the empirical to a few percent, with 1.6-11.5
-# nats of curvature at +/-0.1 in p.
-#
-# Which p-update to use. Set MEDNB_P_MODE before including this file.
-#   :mh10       marginal RW-MH on logit(p) every 10th sweep, conjugate otherwise (default,
-#               what the campaign ran)
-#   :mh1        the same move every sweep
-#   :slice1     slice sampling on logit(p) every sweep -- same marginal target, no proposal sd
-#   :initgriddy griddy p for the first MEDNB_INIT_GRIDDY sweeps, then the conjugate update
-#   :conj       nothing special: the conjugate Beta update on every sweep
-# Running the marginal move periodically rather than only during burn-in matters: the
-# conjugate step is near-self-confirming, so a burn-in-only schedule would leave p frozen
-# wherever the marginal step last put it, giving an artificially narrow dispersion posterior.
-# The comparison of these modes is archived under
-# cluster/flights/pmove/.
 const P_MODE        = Symbol(get(ENV, "MEDNB_P_MODE", "mh10"))
 const P_MH_EVERY    = P_MODE === :mh10 ? 10 : 1
 const P_INIT_GRIDDY = parse(Int, get(ENV, "MEDNB_INIT_GRIDDY", "250"))
 const P_MH_NPROP    = 5
 const P_MH_SD       = 0.6      # random-walk sd on the logit scale
-# The marginal target is a sum over every distinct Y in a route, so it is sharply peaked:
-# a width of 1.0 on the logit scale put nearly every point outside the slice and spent the
-# whole shrinkage budget. 0.05 is the observed posterior scale of logit(p); stepping out
-# covers the case where it is too small, so this is a starting scale, not a tuned proposal.
 const P_SLICE_W     = 0.05
 const PGRID         = collect(0.03:0.04:0.95)
 
@@ -178,10 +118,6 @@ const PGRID         = collect(0.03:0.04:0.95)
     return acc
 end
 
-# Random-walk Metropolis on logit(p), holding the fitted mean fixed. One likelihood
-# evaluation per proposal instead of the grid's 24, and p stays continuous rather than
-# being pinned to lattice points. Proposal is symmetric in logit space, so the accept
-# ratio carries the log|dp/dtheta| = log(p(1-p)) terms and nothing else.
 function mh_p!(r_R, p_R, uY, cY, model, T, bmu)
     D = model.D; j = div(D, 2) + 1
     pA = Vector{Float64}(undef, D + 1)
@@ -212,9 +148,6 @@ function mh_p!(r_R, p_R, uY, cY, model, T, bmu)
     return nacc / max(ntry, 1)
 end
 
-# Slice sampling on logit(p) at fixed mean, on the same marginal target the MH move scores.
-# Stepping out then shrinking, so the width is a starting scale rather than a tuning knob:
-# too small a w costs a few extra target evaluations, it does not bias the draw.
 function slice_p!(r_R, p_R, uY, cY, model, T, bmu)
     D = model.D; j = div(D, 2) + 1
     pA = Vector{Float64}(undef, D + 1)
@@ -242,7 +175,7 @@ function slice_p!(r_R, p_R, uY, cY, model, T, bmu)
         for _ in 1:20; ftheta(L) > y ? (L -= P_SLICE_W) : break; end
         for _ in 1:20; ftheta(Rb) > y ? (Rb += P_SLICE_W) : break; end
         # On exhaustion KEEP th0. Returning the last rejected point is not a draw from the
-        # slice and biases p downward -- it put mu at 200 against 134 for every other mode.
+        # slice and biases p downward, it put mu at 200 against 134 for every other mode.
         th = th0
         for _ in 1:80
             cand = L + (Rb - L) * rand()
@@ -317,17 +250,6 @@ function backward_sample(model::flights_NB, data, state, mask = nothing;
     cY = tabs_y[2]::Vector{Vector{Int}}
     T = orderstat_grid_coefs(D, j)
 
-    # ---- p_k | . : Beta conjugacy. Each flight contributes D draws from NB(r_k, p_k),
-    #      and the sum of D*n_k iid NB(r_k, p) is NB(D*n_k*r_k, p).
-    # The clamp is a numerical guard, not a modelling choice. Dispersion is f(D)/p, so
-    # p -> 0 means an ever more overdispersed parent; the latent sums Z2 then grow without
-    # bound and OVERFLOW Int64, which surfaces as a negative Beta parameter and kills the
-    # chain (observed at D = 9). At PMIN = 1e-4 the implied dispersion ceiling is
-    # f(D)/PMIN >= 1670, against a maximum empirical route dispersion of about 2 -- so the
-    # bound is far outside the region the data support and never binds in practice.
-    # The MARGINAL move runs every P_MH_EVERY sweeps, the conjugate one otherwise. Never
-    # both in the same sweep -- the conjugate draw would just be overwritten, and it is the
-    # marginal move that actually learns p.
     sweep = get(state, "sweep", 0) + 1
     do_marginal = P_MODE === :conj       ? false :
                   P_MODE === :initgriddy ? (sweep <= P_INIT_GRIDDY) :

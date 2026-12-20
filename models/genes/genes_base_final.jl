@@ -1,9 +1,10 @@
+# Appendix E.6 baseline: negative binomial factor model, no order statistic.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/NegBinPMF.jl")
 using LinearAlgebra
 using Base.Threads
-include("../genes_polya/PolyaGammaHybridSamplers.jl/src/pghybrid.jl")
+using PolyaGammaHybridSamplers
 
 using LogExpFunctions
 

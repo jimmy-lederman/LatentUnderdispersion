@@ -1,28 +1,5 @@
-# Panels for the negative binomial half (b) of the Section 6.2 figure (fig:recoverpoisson).
-#
-#   julia --project=summary/figures_env \
-#         summary/synthetic/recovery/figures/make_negbin_panels.jl [paneldir] [sampledir]
-#
-# Port of revison_experiments/parameter_recovery_figure_nb.ipynb, cells 2-4. Two pieces per
-# true p, laid out in Keynote:
-#
-#   lines_mean_p<P>.pdf   credible intervals for the implied mean alpha(1-p)/p, three models
-#   lines_p_p<P>.pdf      credible intervals for p
-#
-# Both plot calls are the notebook's, unchanged: red dashed truth, xlims (47.5, 52.5) for
-# the mean and p* +/- 0.2 with 0.05 ticks for p, y = 2:4 putting Min at the bottom and Max
-# at the top. The notebook set p_i by hand and re-ran; this loops. `save(...)` came from
-# JLD and is not how Plots writes a figure; it is savefig.
-#
-# D = 5. The sample files are NBSampletype<t>D5<p>.jld and the published figure was drawn
-# from them. Section 6.2's text used to say "fixed D = 3"; that was the inconsistency, and
-# the text was corrected to 5 on 3 Nov 2026. The order is still printed with the results so
-# a future mismatch is visible rather than assumed.
-#
-# The sampler's "mu" field is ALPHA, not the mean. The plotted quantity is
-# alpha(1-p)/p, which is what the figure compares against 50.
-#
-# Reads output/synthetic/recovery_negbin/NBSampletype<t>D<D><p>.jld
+# Section 6.2 figure, negative binomial half.
+#   julia --project=summary/figures_env summary/synthetic/recovery/figures/make_negbin_panels.jl
 
 using JLD, Statistics, Plots
 gr()

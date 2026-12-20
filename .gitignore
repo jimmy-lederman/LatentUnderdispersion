@@ -1,3 +1,7 @@
+# Allowlist: everything is ignored, then the reviewer tree is added back.
+#
+# analysis/ produces run output; summary/ reads it and writes a draft artifact.
+# models/, helper/ and data/ are shared by both.
 *
 
 !analysis/
@@ -8,34 +12,16 @@
 !helper/**
 !data/
 !data/**
-
-# reproduce/ is NOT shipped. The two drivers it held, make_tables.sh and make_figures.sh,
-# now sit in summary/ beside the generators they call; MANIFEST.md and reproduce/README.md
-# are author-facing and stay out of the reviewer tree.
-
-# summary/ is everything that READS run output and writes a draft artifact: the table
-# generators, the figure-panel scripts and the environment they draw in. analysis/ is the
-# code that PRODUCES run output. The split is what a reviewer needs to see.
 !summary/
 !summary/**
-
-# ...except data_summary.jl, which checks every statistic quoted in the running text
-# against the data and prints the draft's claim beside each. That is an author's check on
-# the manuscript, not something a reviewer reproduces.
-summary/data_summary.jl
-
-# cluster/ is the SLURM submission harness for all three campaigns -- queue settings, node
-# constraints, depot and quota workarounds for one particular cluster. It schedules the
-# runs; it is not how they are defined. Each campaign script carries the paper's
-# configuration as its own defaults, so nothing here is needed to reproduce anything, and
-# shipping it would read like setup a reviewer is expected to perform. Not allowlisted
-# above, and named here so the intent is explicit rather than incidental.
-cluster/
 
 !README.md
 !.gitignore
 !Project.toml
 !Manifest.toml
+
+# iCloud writes these when it resolves a sync conflict; they are never wanted.
+* 2.*
 
 *.ipynb
 *.jld
@@ -44,21 +30,52 @@ cluster/
 *.key
 *.RData
 *.Rhistory
+__pycache__/
+*.pyc
 
-analysis/**/older*/
-analysis/**/older*/**
+# Author-facing, inside allowlisted directories.
+#   data_summary.jl       checks every statistic quoted in the running text
+#   coverage_*.jl         measured for Section 7.2; the section carries no coverage sentence
+#   make_structure_figure.py  assembles the structure figure; the panels ship, the assembly does not
+#   timing_bench.jl       pinned-hardware per-sweep cost for the COVID arms
+summary/data_summary.jl
+summary/covid/coverage_k3.jl
+summary/covid/coverage_breakdown.jl
+summary/covid/figures/make_structure_figure.py
+analysis/covid/timing_bench.jl
 
-# INVESTIGATION, NOT DELIVERABLES. Each study accumulated diagnostic, validation and
-# planning material -- Geweke and paired joint-distribution tests, mode censuses, epsilon
-# ladders, A/B probes, PLAN and FINDINGS notes. None of it produces a table or figure and
-# nothing in the draft cites any of it, so it lives in tests/ and is not tracked. The
-# scripts still run; their relative paths were adjusted for the shallower location.
+# The SLURM submission harness: queue settings, node constraints and depot and
+# quota workarounds for one particular cluster. Each campaign script carries the
+# paper's configuration as its own defaults, so nothing here is needed to
+# reproduce anything.
+cluster/
+
+# Diagnostic, validation and planning material: Geweke and paired
+# joint-distribution tests, mode censuses, epsilon ladders, A/B probes, PLAN and
+# FINDINGS notes. None of it produces a table or figure and nothing in the draft
+# cites it.
 tests/
 
-# Run output that the revision-2 experiment trees brought with them when they moved under
-# analysis/. "!analysis/**" above would otherwise track 1.2 GB of it. Code only, never
-# output -- the exceptions are the packed per-cell CSVs re-included further down, which are
-# what lets a clone rebuild the tables.
+# Superseded drivers and models, kept locally.
+analysis/**/older*/
+analysis/**/older*/**
+revision2_experiments/
+revison_experiments/
+models/STARmodels/
+models/other_models/
+models/genes_polya/
+models/birds/birds_old/
+models/covid/covid_old/
+models/flights/flights_old/
+models/genes/genes/
+models/genes/genes_polya/
+models/genes/genes_polyaD/
+data/other_data/
+helper/old_helper/
+helper/OrderStatsSampling_fast.jl
+
+# Run output that the revision-2 experiment trees brought with them when they
+# moved under analysis/. "!analysis/**" would otherwise track 1.2 GB of it.
 analysis/synthetic/factor_model/sweep/results*/
 analysis/synthetic/factor_model/sweep/figsamples*/
 analysis/synthetic/factor_model/sweep/testsamples/
@@ -67,112 +84,31 @@ analysis/synthetic/factor_model/gen/data/
 analysis/synthetic/factor_model/qq_plots/
 analysis/synthetic/factor_model/pp_plots/
 analysis/synthetic/factor_model/factor_heatmaps/
-
-# The sparse-prior grids: ship the two Table D.3 is built from, as packed files, and none
-# of the superseded designs.
-# (the sparse grids themselves now live under output/, so these only matter if a run
-# writes beside the scripts by mistake)
 analysis/synthetic/factor_model/sparse_priors/results*/
+analysis/synthetic/factor_model/capacity_analysis.png
+analysis/synthetic/factor_model/gc_anomaly_entries.csv
+analysis/synthetic/factor_model/sweep/orbit_diagnostic.csv
 summary/synthetic/sparse_priors/results*/
+summary/synthetic/factor_model/tables/
 
-# Packed sweeps: one file per sweep instead of 8000, written by summary/pack_results.py.
-# make_tables.py and make_sparse_table.py read these when the exploded directory is absent.
-# Only the reported sweep ships. results_b.csv -- the superseded disjoint-support design,
-# whose generator and datasets are both gone from this tree -- does not.
+# Packed sweeps: one file per sweep instead of 8000, written by
+# summary/pack_results.py. make_tables.py and make_sparse_table.py read these
+# when the exploded directory is absent. Only the reported sweeps ship.
 !summary/synthetic/factor_model/results_stair.csv
+!summary/synthetic/sparse_priors/results_b.csv
 summary/synthetic/factor_model/results_b.csv
 summary/synthetic/factor_model/results_b_diag.csv
 summary/synthetic/factor_model/results_b_cos.csv
 
-# The shared models are grouped by what they are, not by which file they started in:
-# models/factormodels/ is the Section 6.3 sweep's eight arms (Poisson, NB and their
-# median-of-D versions, plus STARMFG and the non-negative STAR variants), and
-# models/univariate/ is the Section 6.2 parameter-recovery pair. Both are covered by the
-# "!models/**" include at the top of this file, so neither needs an entry here. They must
-# reach the cluster by git, and referee 2 (point 5) asked for the simulation scripts to be
-# in the public repo.
-#
-# These two directories are what they were lifted OUT of: ~60 scratch variants, old copies
-# and dead experiments between them. Nothing in the draft reaches into either.
-models/STARmodels/
-models/other_models/
-
-models/genes_polya/
-
-models/birds/birds_old/
-models/covid/covid_old/
-models/flights/flights_old/
-models/genes/genes/
-models/genes/genes_polya/
-models/genes/genes_polyaD/
-
-data/other_data/
-
-helper/old_helper/
-helper/OrderStatsSampling_fast.jl
-
-# What is left of revision2_experiments/ after the Section 6.3, 7.1 and 7.2 trees moved
-# under analysis/: the standalone efficiency review, which produces no table or figure.
-# revision2_experiments/ does not ship. bench_by_dataset.jl used to, but it reads the
-# revision-1 factorexperiment/ datasets, which no longer ship either, and it produces no
-# table or figure -- nothing in the draft cites it.
-revision2_experiments/
-
-# Section 6.3 shared helpers. mcmc_stuff.jl is the only file here a reviewer needs: it is
-# include()d by cell_lib.jl, sparse_lib.jl and both recovery drivers.
-#
-# factorexperiment/ does NOT ship. It holds factordata.Rmd and the 16 CSVs it wrote --
-# one fixed matrix per DGP, from a single set.seed(123). That is the revision-1 data
-# and the paper no longer reports it: Section 6.3 and Appendix D are built on the
-# staircase design, whose generator is analysis/synthetic/factor_model/gen/
-# make_datasets_stair.R. Nothing in the tree reads these CSVs any more -- the branches
-# that did have been removed along with them.
-!revison_experiments/
-revison_experiments/*
-!revison_experiments/mcmc_stuff.jl
-
-# Section 6.3 data generation. make_datasets_stair.R is the only record of how the four
-# data-generating processes behind the REPORTED results were simulated, so it ships; the
-# CSVs it writes do not. make_datasets.R, which draws the disjoint-support design B data,
-# is superseded and stays out -- nothing in the paper is built from that sweep.
+# Section 6.3 data generation. make_datasets_stair.R draws the design the paper
+# reports and ships; the CSVs it writes do not. make_datasets.R draws the
+# superseded disjoint-support design and stays out.
 !analysis/synthetic/factor_model/gen/make_datasets_stair.R
 analysis/synthetic/factor_model/gen/make_datasets.R
 
-# Section 6.3 sparse-prior grids, packed
-# (the two .csv files are files, not the excluded directories of the same name, so the
-# "!analysis/**" include above already covers them -- listed here for findability)
-#   summary/synthetic/sparse_priors/results_b.csv
-#   summary/synthetic/sparse_priors/results_b_a1_closedform.csv
-
-# Build output and scratch under the moved experiment trees. tables/ is where
-# make_tables.py writes its working copies before they are installed into draft/tables/;
-# the draft copy is the one that matters, and keeping both tracked means two versions of
-# every Section 6.3 table in the repository.
-summary/synthetic/factor_model/tables/
-__pycache__/
-*.pyc
-analysis/synthetic/factor_model/capacity_analysis.png
-analysis/synthetic/factor_model/gc_anomaly_entries.csv
-analysis/synthetic/factor_model/sweep/orbit_diagnostic.csv
-summary/synthetic/factor_model/figures/factorsfig.png
-
-# Rendered figures beside their generators. summary/ is code; the copy of each figure that
-# matters is the one installed under draft/figures/, and keeping a second one tracked here
-# means two versions of the same panel in the repository. No rendered figure ships --
-# a reviewer sees every figure in the manuscript itself. The seed sweeps are in
-# tests/factor_model/superseded/.
+# Rendered figures beside their generators. The copy that matters is the one
+# installed under draft/figures/.
 summary/synthetic/factor_model/figures/factorsfig*.pdf
 summary/synthetic/factor_model/figures/factorsfig*.png
 summary/synthetic/factor_model/figures/inforate_dots.pdf
 summary/synthetic/factor_model/figures/inforate_dots.png
-
-# Author-facing, inside allowlisted directories. Each of these was swept in twice by a
-# broad `git add`, so they are named here rather than left to vigilance.
-#   coverage_*.jl        measured for Section 7.2; the section carries no coverage sentence
-#   make_structure_figure.py  assembles the structure figure end to end; the panels ship,
-#                        the assembly does not
-#   timing_bench.jl      pinned-hardware per-sweep cost for the COVID arms
-summary/covid/coverage_k3.jl
-summary/covid/coverage_breakdown.jl
-summary/covid/figures/make_structure_figure.py
-analysis/covid/timing_bench.jl

@@ -1,3 +1,4 @@
+# Order statistic Poisson factor model (Section 6.3 arm). type: 1 = min, 2 = median, 3 = max.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/PoissonOrderPMF.jl")
@@ -20,22 +21,6 @@ end
 
 logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
 
-# Per-cell candidate log-likelihoods, fused across all candidate D. Fills llik.
-#
-# Replaces, per cell, one incomplete-gamma (cdf), one pdf and one lgamma (logpdf)
-# with the Poisson recurrence f(k) = f(k-1)*mu/k from f(0) = exp(-mu): one exp, one
-# log and Y multiplies, which also yields F(Y-1) and the survival S(Y) = 1-F(Y-1)-f(Y)
-# with no special functions. The recurrence is MORE accurate than the incomplete
-# gamma near Y ~ mu (max error 5e-11 vs 6e-6 against 256-bit BigFloat on the NB
-# data), so this is a precision gain as well as a speed one. The power buffers and
-# the outer product pA[a]*pB[b] are then built once and shared by every candidate,
-# instead of being rebuilt inside each candidate's grid call. Measured 3.3-3.7x on
-# the D-update at Dmax = 9 across all four Section 6.3 datasets, identical
-# log-probabilities to ~1e-13 where the old path was itself accurate.
-#
-# S(Y) = 1-F(Y-1)-f(Y) loses precision when Y is far above mu (S tiny); it is then
-# recomputed by summing the forward tail f(Y+1)+f(Y+2)+..., which is exact and
-# cheap because those terms decay geometrically.
 @inline function _cell_lliks_fused!(llik::Vector{Float64}, Y::Int, mu::Float64,
                                     cands::Vector{Int}, ranks::Vector{Int},
                                     T::Vector{Matrix{Float64}}, Dmax::Int,
@@ -48,11 +33,6 @@ logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n -
         fY *= mu / k
     end
     S1 = 1.0 - FYm1 - fY
-    # Recompute S by forward summation only when 1 - F has actually lost precision:
-    # relative error of the subtraction is eps/S, so at S >= 1e-3 it is <= 2e-13.
-    # (A 0.5 threshold fired on half of all cells and cost 30-50 iterations each --
-    # measured as 17.6 us of a 46 us D-update.) Below 1e-3, Y >> mu and the tail
-    # decays fast, so the sum is short.
     if S1 < 1e-3
         S1 = 0.0; g = fY
         @inbounds for k in (Y+1):(Y+2000)
@@ -113,10 +93,6 @@ logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n -
     return nothing
 end
 
-# Everything about the D-update that depends only on (Dmax, type, p) -- the candidate
-# set, ranks, grid coefficient tables and prior log-probabilities -- is built once per
-# process and cached. Rebuilding the tables per sweep cost ~216 loggamma calls at
-# Dmax = 9, about 40% of the fused kernel's own time.
 const _DSETUP = Dict{Tuple{Int,Int,Float64},
                      NamedTuple{(:cands,:ranks,:T,:base),
                                 Tuple{Vector{Int},Vector{Int},Vector{Matrix{Float64}},Vector{Float64}}}}()
@@ -135,9 +111,6 @@ function _dsetup(Dmax::Int, type::Int, p::Float64)
     end
 end
 
-# Per-cell work as a top-level function with every input passed explicitly. A closure
-# here captured a dozen variables, and Julia boxes captured variables it cannot prove
-# constant, dropping the whole body to dynamic dispatch -- measured as a 2-3x loss.
 @inline function _dupdate_cell!(tot::Vector{Float64}, llik::Vector{Float64}, Y::Int, mu::Float64,
                                 cands::Vector{Int}, ranks::Vector{Int}, T::Vector{Matrix{Float64}},
                                 Dmax::Int, pA::Vector{Float64}, pE::Vector{Float64},
@@ -239,14 +212,6 @@ function forward_sample(model::OrderStatisticPoissonMF; state=nothing, info=noth
         j = D
     end
     Y_NM = rand.(OrderStatistic.(Poisson.(Mu_NM), D, j))
-    #Z_NMK = zeros(Int, model.N, model.M, model.K)
-    # for n in 1:model.N
-    #     for m in 1:model.M
-    #         for k in 1:model.K
-    #             Z_NMK[n,m,k] = rand(Poisson(state["U_NK"][n,k]*state["V_KM"][k,m]))
-    #         end
-    #     end
-    # end
     data = Dict("Y_NM" => Y_NM)
     return data, state 
 end

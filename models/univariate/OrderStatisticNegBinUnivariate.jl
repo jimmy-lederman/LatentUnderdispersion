@@ -1,7 +1,7 @@
+# Section 6.2: univariate negative binomial order statistic model.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/NegBinPMF.jl")
-#include("../../helper/OrderStatsSampling_old.jl")
 using Distributions
 using Base.Threads
 

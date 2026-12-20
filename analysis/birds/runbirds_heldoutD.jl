@@ -19,10 +19,6 @@ data = Dict("Y_NM" => Matrix(CSV.read(joinpath(ROOTDIR, "data/birds/birds_final_
 N, M = size(data["Y_NM"])
 
 
-# using Random
-# Random.seed!(1)
-# mask = rand(N,M) .< .05;
-
 a = 1
 b = 1
 c = 1
@@ -42,7 +38,7 @@ elseif D == 1
     model = PoissonMF(N, M, K, a, b, c, d)
     @time samples = fit(model, data, nsamples = 500, nburnin=4000, nthin=20, mask=mask_NM, initseed=chainSeed)
 else #D > 1
-    include(joinpath(ROOTDIR, "models/other_models/MaxPoissonMF.jl"))
+    include(joinpath(ROOTDIR, "models/birds/MaxPoissonMF.jl"))
     model = MaxPoissonMF(N, M, K, D, a, b, c, d)
     @time samples = fit(model, data, nsamples = 500, nburnin=4000, nthin=20, mask=mask_NM, initseed=chainSeed)
 end

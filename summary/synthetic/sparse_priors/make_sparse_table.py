@@ -1,32 +1,7 @@
 #!/usr/bin/env python3
-"""Appendix D.3 table: the cost of losing conjugacy under sparse priors.
+"""Table D.3: the cost of losing conjugacy under sparse priors.
 
-Reads the design-B grid (25 replicates per cell, 4 chains x 5000 after 5000 warmup,
-nthin = 1, so ESS is out of 20,000 draws and each cell is 40,000 iterations).
-
-LAYOUT. Four metric blocks stacked as spanning rows, concentrations across the columns --
-the same idiom as the Section 6.3 tables. The transposed alternative (concentrations as
-rows, four metrics per model) needs 17 columns and does not fit the text block.
-
-Every row runs its OWN sampler at every concentration, a = c = 1 included. That needed a
-fix in STARMFNNsparse.jl, which used to short-circuit BOTH :slice and :mh to the
-closed-form truncated-normal draw at a = 1, so that column reported the conjugate sampler
-under their names. Only :exact does that now, so a fresh run of submit_sparse.sbatch
-measures every cell with the sampler it is named for.
-
-TIMING IS COMPARABLE ONLY BECAUSE THE GRID IS PINNED. The two wall-clock columns are
-meaningless across node classes -- the spread between classes exceeds the spread between
-the samplers being compared -- so submit_sparse.sbatch pins --constraint=a100 and every
-cell is measured on one class. If you run it without that, do not report the timings.
-
-Rhat is the per-fit MEDIAN over the 400 mu_ij entries, averaged over replicates -- NOT the
-max, which is an extreme order statistic dominated by a few near-zero cells. Reporting the
-distribution rather than the max is a decision recorded in sparse/PLAN.md. ESS_bulk is the
-per-fit median over the same entries. ESS/s is a RATIO OF MEANS (mean ESS over mean
-wall-clock), so that it agrees with the two columns a reader will divide, matching
-cluster/make_tables.py.
-
-usage: python3 make_sparse_table.py [--no-draft] [--rhat-max]
+Usage: python3 make_sparse_table.py [--no-draft]
 """
 import glob, os, re, sys
 import pandas as pd
@@ -98,14 +73,6 @@ def main():
         return c.essmu_bulk.mean(), c[RHAT_COL].mean(), t, c.rhat_frac_bad.mean()
 
     def fmt_ess(v, rhat):
-        # Dagger an ESS that is not a usable one: the Rhat REPORTED IN THIS TABLE (the
-        # median over the 400 mu_ij entries, averaged over replicates) above 1.01. The
-        # condition is deliberately the displayed number, so a reader can check every
-        # dagger against the row below it. Note this is a median, so it says nothing
-        # about the tail: at a = 0.01 the Poisson and MedPois cells sit at 1.004 and
-        # 1.003 here while ~10% of their entries exceed Rhat 1.05 (max ~1.25), and they
-        # carry no dagger under this rule. rhat_frac_bad holds that tail if it is ever
-        # wanted, and --rhat-max switches the reported Rhat to the per-cell maximum.
         return f"{v:,.0f}".replace(",", "") + (r"$^\dagger$" if rhat > 1.01 else "")
 
     BLOCKS = [

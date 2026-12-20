@@ -1,31 +1,6 @@
-# Panel (a) of the Section 7.1 figure: posterior predictive air times on three routes.
-#
+# Section 7.1 figure, panel (a): posterior predictive air times on three routes.
 #   julia --project=summary/figures_env \
 #         summary/flights/figures/make_panel_a.jl [paneldir] [sampledir]
-#
-# Port of cell 6 of figures/flights/posteriorpredictives/flightposteriorpredictive.ipynb,
-# the cell that wrote posterpred3revision_nolegend.pdf. The plot is the notebook's: a 1x3
-# layout at 700x300, tol_light colours, each arm drawn as sticks plus a small marker
-# (circle for Poisson, diamond for heterogeneous D_k), held-out flights as black verticals
-# to 0.015, y limit 0.13, and the per-panel rules about which axis gets labels.
-#
-# Three changes, all forced:
-#
-#   * the notebook included models/flights_final/flights_final.jl and a separate
-#     flights3base.jl for the D = 1 arm. Neither path exists any more, and both are in the
-#     untracked flights_old/. The tracked models/flights/flights.jl (now the hierarchical
-#     model, which carries the same likelihood) defines
-#     sample_likelihood(model, mu, D, n) which already returns a Poisson draw when D = 1,
-#     so ONE model serves both arms. Checked against the notebook: it drew the baseline
-#     from flightsbase with D pinned to 1, which is the same distribution.
-#   * samples come from output/flights/postpred/ rather than a directory beside the
-#     notebook.
-#   * the held-out mask is read from the .jld rather than regenerated from maskSeed, so
-#     the panel cannot drift from the run if the RNG ever changes.
-#
-# The route pairs are the notebook's airport indices, kept as indices and resolved to codes
-# at run time so a change to the airport table shows up as a title mismatch rather than
-# silently moving the panel to another city.
 
 using CSV, DataFrames, JLD, Random, Plots, Plots.Measures, LaTeXStrings, ColorSchemes
 gr()
@@ -71,9 +46,6 @@ function main()
     rof = Dict(p => i for (i, p) in enumerate(pairs))
     R = length(pairs)
 
-    # the model object is only a dispatch carrier here: sample_likelihood reads mu and D
-    # off the stored draws and touches none of the hyperparameters. They are the driver's
-    # values (a = 1, a0 = 100, b0 = 10000) so the call is not inventing a different prior.
     model = flights(N, 1, R, 9, 1.0, 100.0, 10000.0, 1.0, 1.0)
     colors = ColorSchemes.tol_light
     alpha_plot = 0.75

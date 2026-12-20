@@ -1,46 +1,5 @@
-# Section 7.1 / Appendix E -- one held-out flights run.
-#
+# Section 7.1: one held-out flights run.
 #   julia --project=. analysis/flights/runflights.jl <maskSeed> <chainSeed> <D> <type> <g>
-#
-#   type 1 = MedPoisson   type 2 = STAR   type 5 = MedNB    (all hierarchical in mu_k)
-#   D = 0 infers D_k, D > 0 fixes it.  MedNB is FIXED-D only, so type 5 needs D > 0.
-#   g: 1 = identity, 2 = sqrt (STAR only).
-#
-# THE GRID THE PAPER REPORTS -- 8 arms x 5 masks (101-105) x 4 chains (1-4) = 160 runs:
-#
-#   0 1 0   MedPois hier, D_k inferred
-#   1 1 0   MedPois hier, D_k = 1      <- the baseline the gain is measured against
-#   3 1 0   MedPois hier, D_k = 3
-#   5 1 0   MedPois hier, D_k = 5
-#   7 1 0   MedPois hier, D_k = 7
-#   9 1 0   MedPois hier, D_k = 9
-#   0 2 2   STAR hier, g = sqrt
-#   9 5 0   MedNB, D_k = 9 fixed
-#
-# summarize_flights.jl holds this same list in CONFIGS/BASELINES/MASKS/CHAINS and is the
-# authority; the flat-mu arms (types 3 and 4) were dropped so every reported model carries
-# the hierarchical mu_k prior and the whole table comes from one commit.
-#
-# HOW THE REPORTED RUNS WERE MADE. Table E.1 reports wall-clock, so the run conditions are
-# part of the result:
-#
-#   JULIA_NUM_THREADS=1   every model single-threaded. The models thread different numbers
-#                         of loops, so multi-threaded timings are not comparable between
-#                         them. This is NOT the Julia default -- set it explicitly.
-#   FLIGHTS_DEDICATED=1   set only when the run had the machine to itself. Chains run
-#                         concurrently inflate wall-clock by 25-35%. The flag is recorded
-#                         in the .jld but summarize_flights.jl does NOT filter on it, so a
-#                         contended run will silently produce inflated timings in Table E.1.
-#                         Statistical results (samples, information gain, ESS) are unaffected.
-#
-# Runs are independent and each writes its own .jld, so a campaign is just a loop over the
-# grid above and is safe to resume -- re-running skips nothing, so delete or guard on the
-# output file if you restart. Output lands in output/flights/revisionsamples/, which
-# summarize_flights.jl reads to build Table 2 and Table E.1.
-#
-# The SLURM driver that produced the published runs is archived, unmaintained, under
-# cluster/flights/; it is specific to one cluster's
-# quota and node layout and is not needed to reproduce anything.
 
 println(Threads.nthreads())
 
@@ -53,8 +12,8 @@ using Base.Filesystem
 maskSeed = parse(Int, ARGS[1])
 chainSeed = parse(Int, ARGS[2])
 D = parse(Int, ARGS[3])
-type = parse(Int, ARGS[4])
-g = parse(Int, ARGS[5])
+type = parse(Int, ARGS[4])   # 1 = MedPoisson, 2 = STAR, 5 = MedNB (fixed D, needs D > 0)
+g = parse(Int, ARGS[5])      # 1 = identity, 2 = sqrt (STAR only)
 T = 99 #because running on full
 
 ROOTDIR = joinpath(@__DIR__, "../..")
@@ -103,7 +62,7 @@ M = size(Y_NM)[2]
 a =1
 b =.01
 alpha = beta = 1 #Beta(1,1) prior on rho in both MedPois models AND on the
-                 #InverseGamma(1,1) for sigma2_k in both STAR models -- it IS used
+                 #InverseGamma(1,1) for sigma2_k in both STAR models, it IS used
 tau2 = 50^2
 gforwards = [x -> x, sqrt]
 gbakwards = [x -> x, x -> x^2]
@@ -130,24 +89,9 @@ datatrain = Dict{String,Any}(
     "route_n"=>route_n,
     "routes_N"=>routes_Ntrain)
 info = Dict("routes_R2"=>routes_R4[:,3:6], "routes_N"=>routes_Ntrain)
-# Every model carries the hierarchical mu_k prior (referee 2(a)): the prior on mu_k is
-# learned across routes rather than fixed. The flat-prior variants of the original
-# submission are archived under models/flights/flights_old/revision2/.
 Dmax = 9
-# Hyperprior on the population rate of mu_k (and of r_k in the MedNB model).
-# E[b] = a0/b0 = 0.01, so E[mu] = a/E[b] = 100 -- the same prior mean as the submitted
-# flat model's mu ~ Gamma(1, 0.01). The CONCENTRATION matters as much as the mean: with
-# a0 = 1 a single draw of b moves every route's mu together over four orders of
-# magnitude, and draws that land with mu >> Y break sampleSumGivenOrderStatistic
-# ("Unsupported order |nu| > 50"). At a0 = 100 (CV 0.1) the population scale is pinned,
-# every model initialises from its own prior, and no data-driven seeding is needed.
-# The posterior is unaffected: b | . ~ Gamma(a0 + R*a, b0 + sum(mu)) with R = 583 routes
-# and sum(mu) ~ 79,000, so the hyperprior contributes <1% of either parameter.
 a0 = 100.0; b0 = 10000.0
 c0 = 1.0; d0 = 1.0      # hyperprior on the population variance of mu_k (STAR)
-# D > 0 fixes D_k at that value: `constantinit` pins it, restored by fit after every sweep.
-# flights_NB needs none of this -- D is a field of the model and there is no D update to
-# undo, which is also why it does not pay the ~6% per sweep the discarded update costs.
 Dkw = (type != 5 && D > 0) ? (constantinit=Dict("D_R"=>fill(D,R)),) : NamedTuple()
 
 if type == 1
@@ -157,9 +101,6 @@ elseif type == 2
     include(joinpath(ROOTDIR, "models/flights/flights_STAR.jl"))
     model = flights_STAR(Ntrain, M, R, alpha, beta, tau2, c0, d0, gforwards[g], gbakwards[g])
 elseif type == 5
-    # median-of-D Negative Binomial at FIXED D: dispersion is f(D)/p, so D and p are only
-    # jointly identified and p carries dispersion continuously. Initialised from its own
-    # prior like every other model -- the concentrated hyperprior above makes that work.
     D > 0 || error("type 5 (MedNB) is fixed-D: pass D > 0, not D = $D")
     include(joinpath(ROOTDIR, "models/flights/flights_NB.jl"))
     model = flights_NB(Ntrain, M, R, D, a, a0, b0, 1.0, 1.0)
@@ -181,10 +122,6 @@ samplesnew = type == 5 ?
         [Dict("U_R"=>s["U_R"], "D_R"=>s["D_R"]) for s in samples] :
         [Dict("U_R"=>s["U_R"], "sigma2_R"=>s["sigma2_R"]) for s in samples]
 
-# ---- held-out predictive density, retained PER DRAW ------------------------------------
-# This is the input to both the information gain in Table 2 and the ESS diagnostics, so it
-# is computed once here and saved rather than recomputed from `samples` for every chain.
-# The full model (all N rows) is used because the fitted state is route-level.
 modelfull = type == 1 ? flights(N, M, R, Dmax, a, a0, b0, alpha, beta) :
             type == 2 ? flights_STAR(N, M, R, alpha, beta, tau2, c0, d0, gforwards[g], gbakwards[g]) :
                         flights_NB(N, M, R, D, a, a0, b0, 1.0, 1.0)
@@ -242,8 +179,4 @@ save(folder*"$(name)mask$(maskSeed)chain$(chainSeed).jld",
      "nthreads", Threads.nthreads(), "julia", string(VERSION),
      "cpu", Sys.CPU_NAME, "ncores", Sys.CPU_THREADS, "gitcommit", gitcommit,
      "hostname", gethostname(), "slurmjob", get(ENV, "SLURM_JOB_ID", ""),
-     # Set FLIGHTS_DEDICATED=1 only when this run had the machine to itself. Chains run
-     # concurrently (e.g. under xargs -P) inflate wall-clock by 25-35% through contention,
-     # so the summary script must use only dedicated runs for the timing column. The
-     # statistical results (samples, information gain, ESS) are unaffected by contention.
      "dedicated", get(ENV, "FLIGHTS_DEDICATED", "0") == "1")

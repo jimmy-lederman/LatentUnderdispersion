@@ -1,3 +1,4 @@
+# STAR factor model with Gaussian factor priors (Section 6.3 baseline).
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/PoissonOrderPMF.jl")
@@ -96,16 +97,6 @@ function forward_sample(model::STARMFG; state=nothing, info=nothing)
     return data, state 
 end
 
-# U and V updates, in their own functions with the fitted mean Mu carried
-# alongside and patched in O(M) / O(N) after each draw.
-#
-# The previous form rebuilt the full row/column mean inside the innermost loop
-#     R = Z[n,:] .- vec(U[n,:]' * V) .+ vec(U[n,k] * V[k,:])
-# which allocated three temporaries per (n,k) -- 0.30 MB of garbage per Gibbs
-# sweep -- and, being inlined in a long function body, was not specialized.
-# Same algebra and the same RNG draws in the same order; the arithmetic is
-# reassociated, so states agree to rounding rather than bitwise
-# (revision2_experiments/perf_review/validate_starmf_fair.jl).
 function starmf_update_U!(model, U_NK, V_KM, Z_NM, Mu_NM, sigma2, sigma2U)
     @inbounds for n in 1:model.N
         for k in 1:model.K
@@ -159,9 +150,6 @@ function backward_sample(model::STARMFG, data, state, mask=nothing)
     Y_NM = copy(data["Y_NM"])
     U_NK = copy(state["U_NK"])
     V_KM = copy(state["V_KM"])
-    #Z_NM = copy(state["Z_NM"])
-    # Z_NMK = zeros(Int, model.N, model.M, model.K)
-    #Z_NMK = copy(state["Z_NMK"])
     Mu_NM = U_NK * V_KM
 
     sigma2 = copy(state["sigma2"])
@@ -197,10 +185,6 @@ function backward_sample(model::STARMFG, data, state, mask=nothing)
     # Update Theta
     starmf_update_V!(model, U_NK, V_KM, Z_NM, Mu_NM, sigma2, sigma2V)
 
-    # Update sigma^2
-    # post_a = model.a + model.N/2
-    # post_b = model.b + sum((Z_N .- mu).^2)/2
-    # sigma2 = rand(InverseGamma(post_a, post_b))
     ss = 0.0
     @inbounds for i in eachindex(Z_NM)   # Mu is maintained, so no rebuild here
         r = Z_NM[i] - Mu_NM[i]

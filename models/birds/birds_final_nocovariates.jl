@@ -1,7 +1,8 @@
+# Appendix E.5: Poisson order statistic model for bird abundance.
 include("../../helper/MatrixMF.jl")
 include("../../helper/OrderStatsSampling.jl")
 include("../../helper/PoissonOrderPMF.jl")
-include("../genes_polya/PolyaGammaHybridSamplers.jl/src/pghybrid.jl")
+using PolyaGammaHybridSamplers
 using Distributions
 using LinearAlgebra
 using Base.Threads
@@ -30,10 +31,6 @@ logbinomial(n::Integer, k::Integer) = lgamma(n + 1) - lgamma(k + 1) - lgamma(n -
 
 function sample_D(model::birds, Y, mu, p)
     logprobs = [logpmfMaxPoisson(Y,mu,d,compute=false) + logbinomial(model.Dmax-1, d-1) + (d-1)*log(p) + (model.Dmax - d)*log(1-p) for d in 1:model.Dmax]
-    # if sum(isinf.(logprobs)) > 0
-       #println(logprobs)
-    #     @assert 1 == 2
-    # end
     D = argmax(rand(Gumbel(0,1), model.Dmax) .+ logprobs)
     @assert D >= 1 && D <= model.Dmax
     return D
@@ -42,16 +39,9 @@ end
 function sample_prior(model::birds,info=nothing, constantinit=nothing)
     U_NK = rand(Gamma(model.a, 1/model.b), model.N, model.K)
     V_KM = rand(Gamma(model.c, 1/model.d), model.K, model.M)
-    # Tau_NQ = rand(Normal(0,sqrt(model.sigma2)), model.N, model.Q)
-    # Tau_N = rand(Normal(1,sqrt(model.sigma2)), model.N)
-    # Beta_QM = rand(Normal(0,sqrt(model.sigma2)), model.Q, model.M) 
-    # Beta_M = rand(Normal(model.constant, sqrt(model.sigma2)), model.M)
     Tau_NQ = rand(Normal(0,1), model.N, model.Q)
     # Tau_N = rand(Normal(1,sqrt(model.sigma2)), model.N)
     Beta_QM = rand(Normal(0,1), model.Q, model.M) 
-    # Beta_M = rand(Normal(model.constant, sqrt(model.sigma2)), model.M)
-    # Tau_NQp1 = hcat(Tau_NQ, Tau_N)
-    # Beta_Pp1M = hcat(Beta_QM', Beta_M)'
     D_NM = rand.(Binomial.(model.Dmax - 1, logistic.(Tau_NQ * Beta_QM))) .+ 1
 
     state = Dict("U_NK" => U_NK, "V_KM" => V_KM, "Beta_QM"=>Beta_QM, "Tau_NQ"=>Tau_NQ, #"Beta_M"=>Beta_M, "Tau_N"=>Tau_N, 

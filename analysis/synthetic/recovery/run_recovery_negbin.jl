@@ -1,32 +1,10 @@
 # Section 6.2 parameter recovery, negative binomial order statistics.
-#
-#   julia --project=. analysis/synthetic/run_recovery_negbin.jl [outdir]
-#
-# Ported from revison_experiments/parameter_recovery_nb.ipynb (grid cell) the same way as
-# the Poisson driver. Two differences from that notebook are deliberate:
-#
-#  * D IS FIXED AT 5. The published figure was drawn from the D = 5 samples
-#    (NBSampletype<t>D5<p>.jld) while the draft's text said "fixed D = 3"; the text was
-#    the odd one out and was corrected to 5 on 3 Nov 2026. The D-inferring variant is
-#    parked, not reported.
-#  * alpha is the quantity the sampler calls "mu". The draft's mu = 50 is the MEAN, and
-#    alpha is chosen to hit it: alpha = mu * p / (1 - p), so that alpha (1 - p) / p = 50.
-#    Both are reported below so neither gets read for the other.
-#
-# DESIGN (draft Section 6.2). For each p in {0.25, 0.5, 0.75} and each of Min / Med / Max,
-# draw N = 500 training and 250 test points from OrderStatistic(NegativeBinomial(alpha, p),
-# D = 3, j), then fit the matching model with D fixed and alpha, p free. Priors
-# alpha ~ Gamma(1, 0.01), p ~ Beta(1, 1); p is drawn on a grid (griddy = true), which is
-# what the draft's "initialization procedure ... due to slow convergence" refers to.
-# Eight chains, 500 retained samples each after 5000 warmup, no thinning.
-#
-# Writes one .jld per (type, p) holding the raw per-chain samples, plus results.jld holding
-# the 9 summary statistics per cell.
+#   julia --project=. analysis/synthetic/recovery/run_recovery_negbin.jl [outdir]
 
 using Distributions, JLD, Random
 
 const ROOT = abspath(joinpath(@__DIR__, "..", "..", ".."))
-include(joinpath(ROOT, "revison_experiments", "mcmc_stuff.jl"))
+include(joinpath(ROOT, "helper", "mcmc_stuff.jl"))
 include(joinpath(ROOT, "models", "univariate", "OrderStatisticNegBinUnivariate.jl"))
 
 const OUT = length(ARGS) >= 1 ? ARGS[1] : joinpath(ROOT, "output", "synthetic", "recovery_negbin")
@@ -48,8 +26,8 @@ const A, B   = 1.0, 0.01          # alpha ~ Gamma(a, b)
 const ALPHA0 = 1.0                # p ~ Beta(alpha0, beta0)
 const BETA0  = 1.0
 
-# ESS/Rhat are computed on the two IDENTIFIED functionals -- the mean alpha(1-p)/p and
-# 1/p -- rather than on alpha and p separately, which trade off against each other.
+# ESS/Rhat are computed on the two IDENTIFIED functionals, the mean alpha(1-p)/p and
+# 1/p, rather than on alpha and p separately, which trade off against each other.
 function fitcell(model, modeltest, data, datatest, nchains)
     r = rand(1:10_000)
     samples_lst = []

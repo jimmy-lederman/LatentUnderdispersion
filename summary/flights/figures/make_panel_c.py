@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""Panel (c) of the Section 7.1 figure: east/west asymmetry on routes to and from LAS.
-
-  python3 summary/flights/figures/make_panel_c.py [paneldir]
-
-Port of figures/flights/structure/Dstructure/makeflightplot2.ipynb, the cell that wrote
-LASdiffrevision.pdf. The map is the notebook's: Scattergeo over an albers-usa projection
-with grey land and state borders, black dots at the airports that fly the route, one line
-per route coloured by the difference in mean D_k, and a seismic_r colourbar centred at
-zero. Only the input path changed -- routesdf.csv now comes from export_route_data.jl.
-
-LAS is airport 47 in data/flights/airportdata.csv, which is the index the notebook
-hard-coded. It is looked up by code here so a change to the airport table cannot silently
-re-point the panel at a different city.
-
-meanD_diff = (mean D on X -> LAS) - (mean D on LAS -> X), so a positive value, blue on this
-colour scale, means the EASTBOUND leg into LAS is the more concentrated one.
-
-Reads  <paneldir>/routesdf.csv   (default draft/figures/panels/flights/)
-Writes <paneldir>/panel_c_LASdiff.pdf
-"""
+"""Section 7.1 figure, panel (c): east/west asymmetry on routes to and from LAS."""
 import math
 import os
 import sys

@@ -1,3 +1,4 @@
+# Negative binomial factor model (Section 6.3 arm).
 include("../../helper/MatrixMF.jl")
 include("../../helper/NegBinPMF.jl")
 using Distributions
@@ -73,9 +74,6 @@ function griddy_gibbs(model::NegBinMF, U_NK, Z_MK, Y_NM, plist=.01:.01:.99)#plis
                 rlist[i,k,m] = rand(Gamma(post_shape, 1/post_rate))
             end
         end
-        # accumulate the grid log-likelihood without materializing mu_NM, the array of
-        # NegativeBinomial objects, or the array of logpdfs (4 N*M temporaries per grid
-        # point x length(plist) points). Same quantity; only the summation order differs.
         acc = 0.0
         @inbounds for m in 1:model.M
             for n in 1:model.N
@@ -151,12 +149,6 @@ function backward_sample(model::NegBinMF, data, state, mask=nothing; skipupdate 
             end
         end
         
-        # conjugate dispersion update. Y ~ NB(r, p) with r = (UV) gives a
-        # likelihood p^{sum r} (1-p)^{sum y}, so with p ~ Beta(alpha, beta):
-        #     p | - ~ Beta(alpha + sum(UV), beta + sum(Y))
-        # Y_NM here has the held-out entries imputed, which is what the
-        # augmented conditional requires. This ran only inside the griddy
-        # branch before, so p was frozen after iteration 250.
         p = rand(Beta(model.alpha + sum(U_NK * V_KM), model.beta + sum(Y_NM)))
     end
 

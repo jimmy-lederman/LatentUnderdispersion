@@ -1,37 +1,6 @@
-# The Section 7.2 forecast figure (COVID_forecast): 10-step forecasts for nine counties,
-# legend included. This emits the FINISHED figure -- it is what 7_2_covid.tex includes, and
-# nothing is assembled in Keynote afterwards.
-#
+# Section 7.2 forecast figure: 10-step forecasts for nine counties.
 #   julia --project=summary/figures_env \
 #         summary/covid/figures/make_forecast_panels.jl [paneldir] [figdata_dir]
-#
-# Env switches: OUTNAME names the file; LEGEND=0 leaves the tenth cell empty (for the old
-# forecast10legend.key route, which supplies its own legend); ROW2TEN=1 fills that cell
-# with Castro, TX instead of the legend; TITLEFONT / GUIDEFONT / TICKFONT / LEGENDFONT and
-# LEGENDBOX tune the type scale and the legend frame.
-#
-# Port of the plotting cell of figures/covid/forecast_predictive/forecast_panelD.ipynb --
-# tol_light colours, each day a pair of vertical 5-95% error bars offset by +/- 3 hours so
-# the two arms do not overlap, the observed series in black through the middle, a 2x5 grid
-# at 1000x300 with x ticks every 7 days and y ticks on the left column only.
-#
-# WHAT IT READS, AND WHY NOT THE CHAINS. The notebook forecast from posterior samples with
-# predict_x. The chains still on this machine are the February covid2gamma/covid4gamma runs,
-# and they are NOT what the published figure came from -- building the panel from them comes
-# out with the two arms' widths INVERTED. panel10Dlines_eps0.pdf is dated 2 November and was
-# drawn from the eps = 0 information-gain campaign, which lives on the cluster: 30 cells x 4
-# chains, 123 GB of diag_chain<N>.jld under /net/scratch/$USER/orderstats/infogain_eps0.
-#
-# So this reads the derived quantiles instead, which are 14 KB rather than 123 GB:
-#
-#   julia --project=. summary/covid/compile_figdata.jl \
-#         <grid> output/covid/figdata        # run this ON THE CLUSTER, fetch the CSVs
-#
-# Verified against that output: the panels match the published figure, Poisson wide and the
-# heterogeneous-D arm inside it.
-#
-# The history line comes from the data matrix rather than the CSV, which carries only the
-# forecast window; counties are matched on FIPS, which compile_figdata emits for this.
 
 using CSV, DataFrames, Dates, Plots, Plots.Measures, ColorSchemes, LaTeXStrings
 gr()
@@ -41,12 +10,6 @@ const OUT     = length(ARGS) >= 1 ? ARGS[1] : joinpath(ROOT, "draft", "figures",
 const FIGDATA = length(ARGS) >= 2 ? ARGS[2] : joinpath(ROOT, "output", "covid", "figdata")
 
 const colors = ColorSchemes.tol_light
-# TYPE SCALE. The port originally used 9/9/7, which renders about 1.6x smaller than the
-# notebook that drew panel10Dlines_eps0.pdf -- measured on both PDFs at matched DPI, the
-# "Monroe, IL" title 11.3pt against 17.5pt, on an identical 1000 x 300 pt page. A panel at
-# the smaller scale looks wrong the moment it is swapped into forecast10legend.key, whose
-# legend text was sized against the larger one, so these reproduce the published figure.
-# Raising the tick size also drops the y axis from six labels to the published three.
 const TITLEFONT = parse(Int, get(ENV, "TITLEFONT", "14"))
 const GUIDEFONT = parse(Int, get(ENV, "GUIDEFONT", "14"))
 const TICKFONT  = parse(Int, get(ENV, "TICKFONT",  "10"))
@@ -56,7 +19,7 @@ const PLOTSTART, PLOTEND = 280, 296
 # row 1 and row 2 of the published figure, in order, with the y range each row shares
 const ROW1 = ["Monroe", "Washington", "Macon", "Stutsman", "Polk"]
 # The published layout puts the legend in the tenth cell, so row 2 carries four counties.
-# ROW2TEN=1 fills that cell with Castro, TX instead -- useful only if the legend moves.
+# ROW2TEN=1 fills that cell with Castro, TX instead, useful only if the legend moves.
 const ROW2 = parse(Bool, get(ENV, "ROW2TEN", "false")) ?
     ["Jackson", "DeKalb", "Box Butte", "Big Horn", "Castro"] :
     ["Jackson", "DeKalb", "Box Butte", "Big Horn"]
@@ -65,17 +28,6 @@ const YL1, YL2 = (2600, 3600), (500, 1100)
 # at this type size; the top tick of each range is left unlabelled there as well.
 const YT1, YT2 = [2600, 3000, 3400], [500, 750, 1000]
 
-# The drawing below is forecast_panelD.ipynb's cell 2, call for call: the error bars go
-# down first and the observed series on top of them, the y label is the space-padded string
-# hung off the BOTTOM-left panel rather than the top one, and the only margin is the 5mm on
-# the figure. Reproducing that order matters -- drawing the line first puts the bars over
-# it, and hanging the label on the top-left panel needs a subplot margin that then clips it.
-#
-# DAY INDEXING. compile_figdata.jl emits `day` as a column of Ydat = raw[2:end, 5:end],
-# while the history line is read from Y = raw[2:end, 4:end]; the two are offset by one
-# column. The notebook has no such split -- it indexes one matrix throughout -- so the port
-# plotted every error bar one day to the left of the observation it was centred on. Convert
-# once, here, and the bars land on their own truth again.
 cumidx(day) = day + 1                       # Ydat column -> Y column
 caldate(ci) = DateTime(DATE1 + Day(ci - 1)) # Y column -> calendar date
 
@@ -124,14 +76,6 @@ function panel!(plt, idx, d, Yrow, ylims, yt, i, j, title)
     plot!(plt, subplot = idx, xticks = xt, yticks = yticks, grid = false)
 end
 
-# THE LEGEND, drawn by hand into the tenth cell. The published figure carried it as a
-# Keynote text box laid over the panel PDF; drawing it here means this script emits the
-# whole figure and nothing has to be assembled afterwards.
-#
-# Plots' own legend machinery is not used: at this type size its box comes out wider than
-# one cell of a 2x5 grid on a 1000pt page and runs off the right edge, and the position is
-# only controllable in whole anchors. Shapes and annotations in a unit-square subplot fit
-# exactly and are reproducible. Tune with LEGENDFONT / LEGENDBOX if the wording changes.
 const LEGMARGIN = (parse(Float64, get(ENV, "LEGLM", "-7")) * mm,
                     parse(Float64, get(ENV, "LEGRM", "0")) * mm)
 const LEGBOX = Tuple(parse.(Float64, split(get(ENV, "LEGENDBOX", "0.04,1.0,0.17,0.83"), ",")))
@@ -182,9 +126,6 @@ function main()
         end
     end
 
-    # The grid is 2x5 but the second row normally has four counties. The published figure
-    # fills the spare cell with the legend, which used to be a Keynote text box laid over
-    # the panel PDF; drawing it here instead means this script emits the whole figure.
     if length(ROW2) == 5
         # no spare cell to put it in
     elseif parse(Bool, get(ENV, "LEGEND", "true"))
