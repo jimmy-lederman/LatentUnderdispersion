@@ -6,7 +6,7 @@ each generates its own data.
 | folder | draft | what |
 |---|---|---|
 | `recovery/` | §6.2 | parameter recovery for univariate Poisson and negative binomial order statistic models |
-| `factor_model/` | §6.3, D.1–D.2 | the factor-model study: 4 data-generating processes x 8 models x 100 seeds |
+| `factor_model/` | §6.3, D.1–D.2 | the factor-model study: 4 data-generating processes x 8 models x 250 seeds (design C, the revision-2 staircase) |
 | `factor_model/sparse_priors/` | D.3 | the cost of losing conjugacy under sparse priors — same models and machinery, so it sits inside the factor-model experiment |
 
 ## recovery/ — Section 6.2

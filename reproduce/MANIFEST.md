@@ -43,19 +43,31 @@ Both drivers run locally in one process; they do not need the cluster.
 
 | float | status | how |
 |---|---|---|
-| `table:infofactor` (Table 1) | **generated** → `tables/factor_inforate.tex` | `make_tables.py --design B` |
+| `fig:infofactor` (`figures/factor_inforate.pdf`) | **generated** | `figures/make_inforate_fig.py` — this is what Section 6.3 shows |
+| `table:infofactor` (Table 1) | **generated** → `tables/factor_inforate.tex` | `make_tables.py --design C` — commented out in the draft, superseded by the figure |
 | `fig:factordata` (`figures/factorsfig.pdf`) | **generated** | `summary/synthetic/factor_model/figures/make_factorfig.py` |
-| `table:factoress` (Table D.1) | **generated** → `tables/factor_diagnostics.tex` | `make_tables.py --design B --diag-layout tall` |
+| `table:factoress` (Table D.1) | **generated** → `tables/factor_diagnostics.tex` | `make_tables.py --design C --diag-layout tall` |
 | `table:sparseprior` (Table D.3) | **generated** → `tables/sparse_prior.tex` | `make_sparse_table.py` |
 
 ```bash
-python3 summary/synthetic/factor_model/make_tables.py --design B --diag-layout tall
+python3 summary/synthetic/factor_model/make_tables.py --design C --diag-layout tall
+python3 summary/synthetic/factor_model/figures/make_inforate_fig.py
 python3 summary/synthetic/sparse_priors/make_sparse_table.py
 ```
 
-Inputs are the packed per-cell sweeps `summary/synthetic/factor_model/results_b.csv`
-(8000 cells) and `summary/synthetic/sparse_priors/results_b.csv` (1500 cells), both
-tracked and both read from beside their generator.
+**Design C, not B.** Two sweeps of the same 4 x 8 grid are in this tree. Design B is the
+November sweep on freshly drawn datasets; design C is the revision-2 staircase, where
+Theta's three supports overlap and all four DGPs share one Theta base shape. **C is what
+the paper reports** -- `--design C` reproduces both draft tables byte for byte and `--design B`
+does not. The two disagree substantively, not just in the third decimal: under B an order
+statistic model wins on GC, under C it does not, which is why the figure's caption claims
+CMP, Poisson and NB and not GC. Both designs write the SAME two files into `draft/tables/`,
+so the flag decides what the paper carries.
+
+Inputs are the packed per-cell sweeps `summary/synthetic/factor_model/results_stair.csv`
+(design C, 8000 cells) and `summary/synthetic/sparse_priors/results_b.csv` (1500 cells),
+both tracked and both read from beside their generator. `results_b.csv` is the superseded
+design B sweep, kept for the record; nothing in the paper is built from it.
 
 An earlier plan paired the sparse grid with an a = 1 re-run on faster nodes
 (`results_b_a1_closedform.csv`) as a hardware probe correcting the two wall-clock columns.

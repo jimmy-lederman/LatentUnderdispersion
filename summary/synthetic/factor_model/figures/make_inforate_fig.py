@@ -5,8 +5,14 @@ Table 1 (draft/tables/factor_inforate.tex).
 Reads the same packed per-cell CSV that make_tables.py reads, so the figure and
 the table cannot disagree:
 
-    summary/synthetic/factor_model/results_b.csv   (design B, 4 DGPs x 8 models
-                                                    x 250 datasets)
+    summary/synthetic/factor_model/results_stair.csv  (design C, the revision-2
+                                                       staircase: 4 DGPs x 8
+                                                       models x 250 datasets)
+
+This defaulted to results_b.csv -- design B, the superseded November sweep --
+while make_tables.py was reporting design C, so the invariant above was false:
+the figure and Table 1 disagreed about which model wins on GC. Pass
+--csv .../results_b.csv to rebuild the old one.
 
 Writes, as make_tables.py does for the tabulars, both beside this script and
 straight into the draft:
@@ -90,7 +96,7 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CSV = os.path.join(HERE, "..", "results_b.csv")
+CSV = os.path.join(HERE, "..", "results_stair.csv")
 DRAFT_FIGS = os.path.join(HERE, "..", "..", "..", "..", "draft", "figures")
 DRAFT_NAME = "factor_inforate.pdf"
 

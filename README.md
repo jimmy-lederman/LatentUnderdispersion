@@ -72,7 +72,7 @@ than the same two in sequence.
 | Section | Experiment | Where |
 |---|---|---|
 | 6.2 | Parameter recovery for univariate Poisson and negative binomial order statistic models | `analysis/synthetic/recovery/` |
-| 6.3, D.1–D.2 | Factor model simulation study: 4 data-generating processes x 8 models x 100 seeds | `analysis/synthetic/factor_model/` |
+| 6.3, D.1–D.2 | Factor model simulation study: 4 data-generating processes x 8 models x 250 seeds (design C, the revision-2 staircase) | `analysis/synthetic/factor_model/` |
 | D.3 | Cost of losing conjugacy under sparse priors | `analysis/synthetic/factor_model/sparse_priors/` |
 
 See [`analysis/synthetic/README.md`](analysis/synthetic/README.md). Section 6.2 runs

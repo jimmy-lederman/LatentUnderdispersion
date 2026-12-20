@@ -42,8 +42,14 @@ step() {
 step "Dataset statistics quoted in the text" \
   julia --project=. summary/data_summary.jl
 
-step "Section 6.3 / Appendix D.1  (Table 1, Table D.1, recovery)" \
-  python3 "$FACTOR/make_tables.py" --design B --diag-layout tall $NO_DRAFT
+# DESIGN C, not B. Both designs write the same two files into draft/tables/, so the flag
+# here decides what the paper carries. The revision-2 staircase (C) is what Section 6.3 and
+# Appendix D report -- verified: --design C reproduces the draft's factor_inforate.tex and
+# factor_diagnostics.tex byte for byte, and B does not. B is the superseded November sweep;
+# running it here silently replaced both tables with numbers the paper does not claim, and
+# reversed which model wins on GC.
+step "Section 6.3 / Appendix D.1  (Table 1, Table D.1)" \
+  python3 "$FACTOR/make_tables.py" --design C --diag-layout tall $NO_DRAFT
 
 step "Appendix D.3  (Table D.3, sparse priors)" \
   python3 "$SPARSE/make_sparse_table.py" $NO_DRAFT
