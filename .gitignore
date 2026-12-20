@@ -160,3 +160,14 @@ summary/synthetic/factor_model/figures/factorsfig_C_s*.pdf
 summary/synthetic/factor_model/figures/factorsfig_C_s*.png
 summary/synthetic/factor_model/figures/inforate_dots.pdf
 summary/synthetic/factor_model/figures/inforate_dots.png
+
+# Author-facing, inside allowlisted directories. Each of these was swept in twice by a
+# broad `git add`, so they are named here rather than left to vigilance.
+#   coverage_*.jl        measured for Section 7.2; the section carries no coverage sentence
+#   make_structure_figure.py  assembles the structure figure end to end; the panels ship,
+#                        the assembly does not
+#   timing_bench.jl      pinned-hardware per-sweep cost for the COVID arms
+summary/covid/coverage_k3.jl
+summary/covid/coverage_breakdown.jl
+summary/covid/figures/make_structure_figure.py
+analysis/covid/timing_bench.jl
