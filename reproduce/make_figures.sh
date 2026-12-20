@@ -15,7 +15,9 @@
 #
 #   julia --project=summary/figures_env -e 'using Pkg; Pkg.instantiate()'
 #
-# All sample inputs live under output/ -- see output/README.md.
+# All sample inputs live under output/, by study: output/<study>/<campaign>/. Each script
+# takes its directory as an argument or an environment variable, so a different grid can be
+# drawn without moving anything. Which campaign feeds which panel is in reproduce/MANIFEST.md.
 #
 # PORTED SO FAR
 #   Section 7.1 (b)  posterior mean of D_k by direction   <- makeflightplot.ipynb

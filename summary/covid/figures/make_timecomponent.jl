@@ -34,7 +34,10 @@ outpdf = get(ENV, "OUTPDF",
                                    "panels", "covid_structure"));
               mkpath(d); joinpath(d, "phi_panels.pdf")))
 
-V_KM = Matrix(CSV.read(joinpath(indir, "revision_V_KM5D.csv"), DataFrame))
+# VFILE lets a different run's phi matrix be plotted without copying the script. The K=3
+# K-grid run writes revision_V_KM.csv; the published eps=0 grid wrote revision_V_KM5D.csv.
+vfile = get(ENV, "VFILE", "revision_V_KM5D.csv")
+V_KM = Matrix(CSV.read(joinpath(indir, vfile), DataFrame))
 K, M = size(V_KM)
 
 date1 = Date(2020, 3, 12)                 # t = 1 is the second data column; see note 1
@@ -42,15 +45,28 @@ dates = date1 .+ Day.(0:M-1)
 date2 = dates[end]
 @assert date2 == Date(2020, 12, 31) "expected the series to end 31 Dec, got $date2"
 
-klist = [1, 2, 4]                         # spring, summer, late-autumn; see note 3
+# At K=5 the caption's three waves are peaks 1, 2 and 4 -- see note 3. At any other K
+# there is no such hand-picked list, so plot every factor in peak-date order, which is the
+# order the caption reads them in. KLIST overrides either way.
+klist = haskey(ENV, "KLIST") ? parse.(Int, split(ENV["KLIST"], ",")) :
+        (K == 5 ? [1, 2, 4] : sort(1:K, by = k -> argmax(V_KM[k, :])))
 peaks = [argmax(V_KM[k, :]) for k in klist]
 println("factors plotted (peak-ordered index => peak date, max phi):")
 for (k, p) in zip(klist, peaks)
     println("  k=$k  $(dates[p])  $(round(maximum(V_KM[k, :]), sigdigits=4))")
 end
 
-ylim = 1.2e5
-yt   = ([0, 4e4, 8e4, 1.2e5], ["0", "40k", "80k", "120k"])
+# The ylim is shared across the panels so their relative magnitudes stay readable. 1.2e5
+# is the published K=5 value; for any other run take 1.2x the largest plotted factor and
+# round up to a whole number of ticks, so nothing is clipped and the labels stay round.
+function autoylim(v)
+    step = 10.0 ^ floor(log10(v / 3))
+    step * ceil(v * 1.2 / (3 * step)) * 3
+end
+ylim = haskey(ENV, "YLIM") ? parse(Float64, ENV["YLIM"]) :
+       (K == 5 ? 1.2e5 : autoylim(maximum(V_KM[klist, :])))
+fmt(x) = x == 0 ? "0" : x >= 1e3 ? string(round(Int, x / 1e3), "k") : string(round(Int, x))
+yt   = (collect(range(0, ylim, length = 4)), fmt.(collect(range(0, ylim, length = 4))))
 println("shared ylim $(ylim); largest plotted factor is $(round(maximum(V_KM[klist, :]), sigdigits=4))")
 @assert maximum(V_KM[klist, :]) <= ylim "a plotted factor exceeds the ylim and would be clipped"
 

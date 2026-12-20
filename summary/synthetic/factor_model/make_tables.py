@@ -94,7 +94,7 @@ DRAFT = os.path.join(HERE, "..", "..", "..", "draft", "tables")
 # diagnostics in the same row, so both slots point at the one directory.
 RESULTS_DIR = {"A": ("results", "results_diag"),
                "B": ("results_b", "results_b_diag"),
-               "C": ("results_stair.nosync", "results_stair.nosync")}
+               "C": ("results_stair", "results_stair")}
 
 # Every table in the paper lives in draft/tables/, one file per table, holding the tabular
 # environment and nothing else -- the float, caption and label stay in the section that
@@ -129,20 +129,48 @@ MODELS = [("poisson", "Poisson"),
 
 # Columns both tables need. cell_lib.jl writes all of them; a sweep run before the
 # diagnostics were folded into the cell writes the older essmu_med/rhatmu_max set instead.
-REQUIRED = ["inforate", "time_s", "essmu_bulk_med", "essmu_tail_med",
-            "rhatmu_rank_max", "essll_bulk", "essll_tail", "rhatll_rank"]
+REQUIRED = ["inforate", "time_s", "essmu_bulk_med", "essmu_bulk_min",
+            "essmu_tail_med", "rhatmu_rank_med", "rhatmu_rank_max",
+            "essll_bulk", "essll_tail", "rhatll_rank"]
+
+
+def exploded_dir(subdir):
+    """The per-cell directory for a sweep, or None.
+
+    Sweep output under output/ is sometimes carried in a `.nosync` directory so macOS
+    does not upload it to iCloud, so a sweep can be present under either name. Both are
+    checked and the fuller one wins: a partially-fetched copy of a sweep sitting beside
+    the complete one must not be what the tables get built from. The name in RESULTS_DIR
+    stays the plain one, because that is also the name of the packed file that ships.
+    """
+    cands = [(len(glob.glob(os.path.join(SWEEP, d, "*.csv"))), d)
+             for d in (subdir, subdir + ".nosync")]
+    n, d = max(cands)
+    return d if n else None
 
 
 def load(subdir):
-    files = glob.glob(os.path.join(SWEEP, subdir, "*.csv"))
+    found = exploded_dir(subdir)
+    files = glob.glob(os.path.join(SWEEP, found, "*.csv")) if found else []
     if files:
         df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
-        missing = [c for c in REQUIRED if c not in df.columns]
-        if not missing:
+        # Presence of the column is NOT enough, and testing only that is how this went
+        # wrong. A directory can hold cells from BOTH schemas -- the arms re-run after the
+        # diagnostics were folded into the cell carry essmu_bulk_*, the ones that were not
+        # re-run carry the older essmu_med -- and concat takes the UNION of the columns,
+        # filling the old rows with NaN. Every REQUIRED name is then present, the guard
+        # passes, and the table comes out with a nan in every cell of every arm that
+        # predates the merge. Require the column to be populated, not merely to exist.
+        absent = [c for c in REQUIRED if c not in df.columns]
+        holes = [c for c in REQUIRED if c in df.columns and df[c].isna().any()]
+        if not absent and not holes:
             return df
-        # The exploded sweep predates the merge, so it cannot answer for the
-        # diagnostics. Fall back to the packed file rather than fail on a column.
-        print(f"note: {subdir}/ is an older schema (missing {', '.join(missing)}); "
+        why = ("missing " + ", ".join(absent)) if absent else ""
+        if holes:
+            n = int(df[holes[0]].isna().sum())
+            why += ("; " if why else "") + \
+                   f"{n} of {len(df)} rows have no {', '.join(holes[:3])}"
+        print(f"note: {found}/ cannot answer for the diagnostics ({why}); "
               f"using the packed {subdir}.csv instead", file=sys.stderr)
     # Packed form. A sweep is 8000 one-row CSVs and the three design-B sweeps together are
     # 24,000 files, which is not a reasonable thing to put in a repository a reviewer has to
@@ -331,17 +359,25 @@ def diagnostics_table(m):
     # did not say which of the two ESS columns it divided, and placing it outside the
     # \cmidrule read as though it were not a mu_ij quantity at all. s/1k iter stays
     # outside, being a cost rather than a property of mu_ij.
-    out = [r"\begin{tabular}{lrrrrr}", r"\toprule",
-           r" & & \multicolumn{4}{c}{fitted mean $\mu_{ij}$} \\",
-           r"\cmidrule(lr){3-6}",
-           # \widehat{R} is centred over its r-column: the numbers below it are
-           # all 1.0xx and right-aligning the header leaves it visibly off-centre.
-           r"model & s/1k iter & ESS$_{\mathrm{bulk}}$ & ESS$_{\mathrm{tail}}$ & "
-           r"\multicolumn{1}{c}{$\widehat{R}$} & ESS$_{\mathrm{bulk}}$/s \\"]
+    # Each cell-level quantity is reported as a central summary AND a worst case,
+    # the convention shared with Tables E.1 and E.4. A single number cannot carry
+    # the claim: on this sweep the median R-hat never reaches 1.01 while the worst
+    # entry reaches 1.065, and median ESS never drops below 1000 while the worst
+    # entry reaches 263. Printing only one of the two invites a blanket statement
+    # that the other column contradicts.
+    out = [r"\begin{tabular}{lrrrrrrr}", r"\toprule",
+           r" & & \multicolumn{6}{c}{fitted mean $\mu_{ij}$} \\",
+           r"\cmidrule(lr){3-8}",
+           # \widehat{R} headers are centred over their r-columns: the numbers below
+           # are all 1.0xx and right-aligning leaves them visibly off-centre.
+           r"model & s/1k iter & ESS$_{\mathrm{bulk}}$ & "
+           r"ESS$_{\mathrm{bulk}}^{\min}$ & ESS$_{\mathrm{tail}}$ & "
+           r"\multicolumn{1}{c}{$\widehat{R}$} & "
+           r"\multicolumn{1}{c}{$\widehat{R}_{\max}$} & ESS$_{\mathrm{bulk}}$/s \\"]
     for n, (ds, head) in enumerate(DATASETS):
         s = m[m.dataset == ds]
         out.append(r"\midrule" if n == 0 else r"\midrule")
-        out.append(r"\multicolumn{6}{l}{\emph{data generating process: "
+        out.append(r"\multicolumn{8}{l}{\emph{data generating process: "
                    + head + r"}} \\")
         out.append(r"\addlinespace[2pt]")
         for key, lbl in MODELS:
@@ -360,7 +396,10 @@ def diagnostics_table(m):
             out.append(
                 f"{lbl} & {(g.time_s / 40).mean():.2f} & "
                 f"{g.essmu_bulk_med.mean():.0f} & "
-                f"{g.essmu_tail_med.mean():.0f} & {g.rhatmu_rank_max.mean():.3f} & "
+                f"{g.essmu_bulk_min.mean():.0f} & "
+                f"{g.essmu_tail_med.mean():.0f} & "
+                f"{g.rhatmu_rank_med.mean():.3f} & "
+                f"{g.rhatmu_rank_max.mean():.3f} & "
                 f"{g.essmu_bulk_med.mean() / g.time_s.mean():.0f}" + r" \\")
     out += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(out)

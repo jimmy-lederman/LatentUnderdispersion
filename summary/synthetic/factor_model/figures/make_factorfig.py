@@ -152,7 +152,7 @@ PANELS = [("medpois", "MedPoisson", False),
           ("starnnf_id", "STAR-NN", False),
           ("poisson", "Poisson", False),
           ("nb", "NB", False),
-          ("star_id", "STAR-G", True)]
+          ("star_id", "STAR-G + Varimax", True)]
 
 DIV = "RdBu_r"   # shared diverging scale for all loading tiles, white at zero
 DATA_CMAP = LinearSegmentedColormap.from_list("wdata", ["white", "#C62828"])

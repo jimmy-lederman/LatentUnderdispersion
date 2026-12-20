@@ -127,13 +127,13 @@ DATASETS = [("GC",      r"GC  ($\mathbb{D}[Y]\approx.33$)"),
             ("Poisson", r"Poisson  ($\mathbb{D}[Y]=1$)"),
             ("NB",      r"NB  ($\mathbb{D}[Y]=4$)")]
 
-# DISPLAY names. These do NOT match make_tables.py's MODELS list or the prose
-# in 6_3_factormodel.tex, which say MedPois / MedNB and "STAR-G $g(x)=x$".
-# Rename there too, or the same model is named two ways in one section.
+# DISPLAY names, matching make_tables.py's MODELS list and the prose in
+# 6_3_factormodel.tex. MedPois / MedNB were MedianPois / MedianNB here until
+# 19 Dec 2026, which named the same model two ways inside one section.
 MODELS = [("poisson",      "Poisson",            "parent"),
           ("nb",           "NB",                 "parent"),
-          ("medpois",      "MedianPois",         "orderstat"),
-          ("mednb",        "MedianNB",           "orderstat"),
+          ("medpois",      "MedPois",            "orderstat"),
+          ("mednb",        "MedNB",              "orderstat"),
           ("star_id",      r"STAR-G-$x$",        "starg"),
           ("star_sqrt",    r"STAR-G-$\sqrt{x}$", "starg"),
           ("starnnf_id",   r"STAR-NN-$x$",       "starnn"),

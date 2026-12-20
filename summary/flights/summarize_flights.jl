@@ -330,6 +330,15 @@ function mu_max(D, t, g, f)
     maximum(maximum(filter(isfinite, f(mu_array(D, t, g, m)))) for m in MASKS)
 end
 
+# ... and the same for the other tail: the single worst route in any split. Each cell-level
+# quantity is now reported as a central summary AND a worst case, the convention shared
+# with Tables D.1 and E.4. One number cannot carry the claim -- on this study the median
+# route's Rhat never reaches 1.01 while the worst route runs to 1.04 -- and printing only
+# one of the two invites a blanket statement that the other column contradicts.
+function mu_min(D, t, g, f)
+    minimum(minimum(filter(isfinite, f(mu_array(D, t, g, m)))) for m in MASKS)
+end
+
 function write_tables(results)
     # ---- Table 2: information gain ----
     best = argmax(c -> results[labelof(c[1], c[2], c[3])].ig, T2_COLS)
@@ -352,7 +361,7 @@ function write_tables(results)
         # Notation follows 6_1_intro.tex: the reported quantity is the
         # DIFFERENCE in average heldout LPPD against the baseline, which that
         # section names Delta-LPPD-bar. It used to be called information gain.
-        "\$\\Delta\\shortoverline{\\textrm{LPPD}}\$ \$(\\uparrow)\$ & " * join(cells, " &\n") * " \\\\",
+        "\$\\Delta\\shortoverline{\\textrm{LPPD}}\$ & " * join(cells, " &\n") * " \\\\",
         "\\bottomrule",
         "\\end{tabular}"])
 
@@ -365,17 +374,21 @@ function write_tables(results)
         tmed    = median([loadrun(D, t, g, m, c)["time"] for m in MASKS for c in CHAINS])
         nsweeps = loadrun(D, t, g, MASKS[1], 1)["nsweeps"]
         eb   = mu_stat(D, t, g, ess_bulk)
+        ebn  = mu_min(D, t, g, ess_bulk)
         et   = mu_stat(D, t, g, ess_tail)
+        rhm  = mu_stat(D, t, g, x -> safe(rhat, x))
         rh   = mu_max(D, t, g, x -> safe(rhat, x))
-        push!(rows, @sprintf("%s & \$%.2f\$ & \$%.0f\$ & \$%.0f\$ & \$%.3f\$ & \$%.2f\$ \\\\",
-                             lab, 1000 * tmed / nsweeps, eb, et, rh, eb / (4 * tmed)))
+        push!(rows, @sprintf("%s & \$%.2f\$ & \$%.0f\$ & \$%.0f\$ & \$%.0f\$ & \$%.3f\$ & \$%.3f\$ & \$%.2f\$ \\\\",
+                             lab, 1000 * tmed / nsweeps, eb, ebn, et, rhm, rh,
+                             eb / (4 * tmed)))
     end
     write_file("flights_compute.tex", vcat([
-        "\\begin{tabular}{lrrrrr}",
+        "\\begin{tabular}{lrrrrrrr}",
         "\\toprule",
-        " & & \\multicolumn{4}{c}{route-level mean \$\\mu_k\$} \\\\",
-        "\\cmidrule(lr){3-6}",
-        "model & s/\$1{,}000\$ it & ESS\$_{\\mathrm{bulk}}\$ & ESS\$_{\\mathrm{tail}}\$ & \$\\widehat{R}\$ & ESS\$_{\\mathrm{bulk}}\$/s \\\\",
+        " & & \\multicolumn{6}{c}{route-level mean \$\\mu_k\$} \\\\",
+        "\\cmidrule(lr){3-8}",
+        "model & s/\$1{,}000\$ it & ESS\$_{\\mathrm{bulk}}\$ & ESS\$_{\\mathrm{bulk}}^{\\min}\$ & " *
+        "ESS\$_{\\mathrm{tail}}\$ & \$\\widehat{R}\$ & \$\\widehat{R}_{\\max}\$ & ESS\$_{\\mathrm{bulk}}\$/s \\\\",
         "\\midrule"], rows, [
         "\\bottomrule",
         "\\end{tabular}"]))

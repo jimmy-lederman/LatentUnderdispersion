@@ -72,8 +72,38 @@ have(D, t, m, c) = isfile(path(D, t, m, c)) && filesize(path(D, t, m, c)) > 0
 const KEYMAP = Dict("heldout_loglik_draws" => "ll", "mu_draws" => "mu",
                     "Dmean_draws" => "dm", "time" => "seconds")
 
-function loadrun(D, t, m, c)
-    r = load(path(D, t, m, c))
+# mu_array, d_array and ll_array each want a different key out of the same file, and
+# loadrun reads the whole ~200 MB companion, so the uncached version read every cell three
+# times -- about 70 GB of Lustre traffic for a six-arm grid, which is most of the runtime.
+# The cache holds one mask's four chains and is emptied as the loop moves on, so the peak is
+# four files rather than the grid.
+const RUNCACHE = Dict{NTuple{4,Any},Dict{String,Any}}()
+loadrun_cached(D, t, m, c) = get!(() -> loadrun(D, t, m, c; subset = DIAGKEYS),
+                                  RUNCACHE, (D, t, m, c))
+
+# The three diagnostics want five datasets. The companion also carries the forecast arrays
+# and the per-segment surfaces, which are the bulk of its ~200 MB and which nothing here
+# touches, so `load`-ing the whole file was most of the runtime. Reading the named datasets
+# instead keeps the cache honest and skips the rest.
+const DIAGKEYS = ("mu_draws", "mu", "dc", "heldout_loglik_draws", "ll", "sw", "burnin")
+
+function loadrun(D, t, m, c; subset = nothing)
+    f = path(D, t, m, c)
+    r = if subset === nothing
+        load(f)
+    else
+        # fall back to a whole-file load if the subset read fails for any reason: a wrong
+        # answer here would be silent, a slow one is merely annoying.
+        try
+            jldopen(f, "r") do fh
+                have = Set(names(fh))
+                Dict{String,Any}(k => read(fh, k) for k in subset if k in have)
+            end
+        catch err
+            @warn "subset read failed on $f; falling back to a full load" err
+            load(f)
+        end
+    end
     for (want, have_) in KEYMAP
         !haskey(r, want) && haskey(r, have_) && (r[want] = r[have_])
     end
@@ -128,7 +158,7 @@ end
 
 # (draws, chains, params) array of mu on the fixed subset of cells
 function mu_array(D, t, mask)
-    per = [loadrun(D, t, mask, c)["mu_draws"] for c in CHAINS]   # chain -> draw -> cells
+    per = [loadrun_cached(D, t, mask, c)["mu_draws"] for c in CHAINS]   # chain -> draw -> cells
     S, P = length(per[1]), length(per[1][1])
     A = Array{Float64}(undef, S, length(CHAINS), P)
     for ci in eachindex(CHAINS), s in 1:S, p in 1:P
@@ -147,11 +177,27 @@ ess_tail(x) = safe(y -> ess(y; kind = :tail), x)
 # -- pinned arms, and the cells wedged at the Dmax ceiling -- make rhat/ess NaN, so they are
 # excluded and counted rather than silently averaged in.
 function d_array(D, t, mask)
-    per = [loadrun(D, t, mask, c)["dc"] for c in CHAINS]
+    per = [loadrun_cached(D, t, mask, c)["dc"] for c in CHAINS]
     S, P = length(per[1]), length(per[1][1])
     A = Array{Float64}(undef, S, length(CHAINS), P)
     for ci in eachindex(CHAINS), s in 1:S, p in 1:P
         A[s, ci, p] = Float64(per[ci][s][p])
+    end
+    return A
+end
+
+# (draws, chains, 1) array of the per-sweep held-out log predictive density. This is the
+# functional the information-gain table is built from, so it is the one whose convergence
+# actually licenses that table; mu and D are the fitted quantities, not the reported one.
+# Chains can differ in stored length when a run was resumed from a checkpoint, so the
+# common tail is used rather than padding.
+function ll_array(D, t, mask)
+    vs = [loadrun_cached(D, t, mask, c)["heldout_loglik_draws"] for c in CHAINS]
+    n = minimum(length.(vs))
+    n == 0 && return Array{Float64}(undef, 0, length(CHAINS), 1)
+    A = Array{Float64}(undef, n, length(CHAINS), 1)
+    for (j, v) in enumerate(vs)
+        A[:, j, 1] = Float64.(v[end - n + 1:end])
     end
     return A
 end
@@ -220,17 +266,32 @@ function aligned_phi_theta(D, t, mask)
     (PH, thR)
 end
 
-# median Rhat and mean bulk/tail ESS of a (draws, chains, params) array, ignoring
+# Median Rhat and MEDIAN bulk/tail ESS of a (draws, chains, params) array, ignoring
 # degenerate params. The p90 of Rhat was dropped: it is an upper order statistic over
 # 300 monitored cells, so it reports the worst-behaved few rather than the typical cell,
 # and Tables D.1 and E.1 carry no equivalent column.
+#
+# ESS was summarised by its MEAN over the monitored cells until 2026-12-05. That is not
+# comparable to the median Rhat printed beside it, and the ESS distribution over cells is
+# right-skewed, so the mean reports the easy cells rather than the typical one: on the
+# thinning K = 3 chains it reads about 3x the median. The median is reported instead, and
+# the MINIMUM and the share of cells under 400 come with it -- the reviewer's question is
+# whether every model-based evaluation has enough ESS, which a central summary cannot
+# answer on its own.
+const ESSFLOOR = 400
 function quant3(A)
     rs = filter(isfinite, vec(safe(rhat, A)))
     eb = filter(isfinite, vec(ess_bulk(A)))
     et = filter(isfinite, vec(ess_tail(A)))
-    (isempty(rs) ? NaN : median(rs),
-     isempty(eb) ? NaN : mean(eb),
-     isempty(et) ? NaN : mean(et), length(rs))
+    _med(v) = isempty(v) ? NaN : median(v)
+    _min(v) = isempty(v) ? NaN : minimum(v)
+    _max(v) = isempty(v) ? NaN : maximum(v)
+    _low(v) = isempty(v) ? NaN : 100 * count(<(ESSFLOOR), v) / length(v)
+    (rh = _med(rs), rhmax = _max(rs),
+     eb = _med(eb), et = _med(et),
+     ebmin = _min(eb), etmin = _min(et),
+     eblow = _low(eb), etlow = _low(et),
+     n = length(rs))
 end
 
 # Seconds per 1,000 iterations, from ONE cpu class only. The eps = 0 grid was not pinned to
@@ -246,18 +307,52 @@ function nsweeps_of(D, t, ms)
     return NaN
 end
 
-const TIMECPU = "sapphirerapids"
-function timing_s1k(D, t, ms)
+# The class to time on. The eps = 0 grid ran most arms on sapphirerapids, but a later grid
+# need not touch that class at all -- the K = 3 paper grid does not, and the column silently
+# came out NaN for three of five arms. TIMECPU overrides it, and "auto" picks the class that
+# covers the most cells of the arm with the fewest timed cells, i.e. the one that gives every
+# row a number if any class can.
+const TIMECPU = get(ENV, "TIMECPU", "sapphirerapids")
+const TIMEUSE = Ref(TIMECPU)
+# DIAGONLY=1 prints the diagnostics block and nothing else. The information-gain pass reads
+# a different dataset from every cell (so, a second full sweep of the grid) and the
+# provenance census a third; when only the diagnostics table is wanted, both are waste.
+const DIAGONLY = get(ENV, "DIAGONLY", "0") != "0"
+function cell_timing(D, t, m, c)
+    f = path(D, t, m, c)
+    isfile(f) || return nothing
+    jldopen(f, "r") do fh
+        (read(fh, "cpu"), 1000 * read(fh, "seconds") / read(fh, "nsweeps"))
+    end
+end
+
+function timing_s1k(D, t, ms, cpuclass = TIMECPU)
     v = Float64[]
     for m in ms, c in CHAINS
-        f = path(D, t, m, c)
-        isfile(f) || continue
-        cpu, sec, nsw = jldopen(f, "r") do fh
-            (read(fh, "cpu"), read(fh, "seconds"), read(fh, "nsweeps"))
-        end
-        cpu == TIMECPU && push!(v, 1000 * sec / nsw)
+        r = cell_timing(D, t, m, c)
+        r === nothing && continue
+        r[1] == cpuclass && push!(v, r[2])
     end
     (isempty(v) ? NaN : median(v), length(v))
+end
+
+# The class that leaves the fewest arms untimed; ties go to the one with the most cells.
+function pick_timecpu(allcfg, avail)
+    counts = Dict{String,Vector{Int}}()
+    for (D, t, _) in allcfg
+        seen = Dict{String,Int}()
+        for m in avail[(D, t)], c in CHAINS
+            r = cell_timing(D, t, m, c)
+            r === nothing || (seen[r[1]] = get(seen, r[1], 0) + 1)
+        end
+        for (cpu, n) in seen
+            push!(get!(counts, cpu, Int[]), n)
+        end
+    end
+    isempty(counts) && return TIMECPU
+    narms = count(((D, t, _),) -> !isempty(avail[(D, t)]), allcfg)
+    best = argmax(cpu -> (length(counts[cpu]) == narms, sum(counts[cpu])), collect(keys(counts)))
+    best
 end
 
 function complete_masks(D, t)
@@ -269,13 +364,16 @@ function main()
 
     allcfg = vcat([BASELINE], CONFIGS)
     avail = Dict((D, t) => complete_masks(D, t) for (D, t, _) in allcfg)
+    TIMEUSE[] = TIMECPU == "auto" ? pick_timecpu(allcfg, avail) : TIMECPU
     for (D, t, lab) in allcfg
         n = length(avail[(D,t)])
         n == length(MASKS) || @printf("NOTE: %-28s has %d/%d complete splits\n", lab, n, length(MASKS))
     end
 
     base_masks = avail[(BASELINE[1], BASELINE[2])]
-    if isempty(base_masks)
+    if DIAGONLY
+        println("DIAGONLY=1: skipping the information-gain pass")
+    elseif isempty(base_masks)
         println("\nno complete baseline (D = 1) runs; information gain cannot be computed")
     else
         println("\n", "="^92)
@@ -357,40 +455,71 @@ function main()
         # to report that table on its own terms rather than attach a convergence statistic to
         # it in this block.
         mu5 = Float64[]; mu9 = Float64[]; mue = Float64[]
+        mu5x = Float64[]
+        mu9n = Float64[]; muen = Float64[]; mulo = Float64[]
         d5  = Float64[]; d9  = Float64[]; de  = Float64[]; dvary = Int[]; dtot = Int[]
+        d5x = Float64[]
+        d9n = Float64[]; dlo = Float64[]
+        ll5 = Float64[]; ll9 = Float64[]; llt = Float64[]
         for m in ms
-            (a, b, e, _) = quant3(mu_array(D, t, m));  push!(mu5, a); push!(mu9, b); push!(mue, e)
+            q = quant3(mu_array(D, t, m))
+            push!(mu5, q.rh); push!(mu5x, q.rhmax); push!(mu9, q.eb); push!(mue, q.et)
+            push!(mu9n, q.ebmin); push!(muen, q.etmin); push!(mulo, q.eblow)
 
             DA = d_array(D, t, m)
-            (a, b, e, nvary) = quant3(DA)
-            push!(d5, a); push!(d9, b); push!(de, e)
-            push!(dvary, nvary); push!(dtot, size(DA, 3))
+            q = quant3(DA)
+            push!(d5, q.rh); push!(d5x, q.rhmax); push!(d9, q.eb); push!(de, q.et)
+            push!(d9n, q.ebmin); push!(dlo, q.eblow)
+            push!(dvary, q.n); push!(dtot, size(DA, 3))
+
+            LA = ll_array(D, t, m)
+            if size(LA, 1) > 0
+                q = quant3(LA)
+                push!(ll5, q.rh); push!(ll9, q.eb); push!(llt, q.et)
+            end
+            empty!(RUNCACHE)            # this mask is finished; do not hold four more files
         end
         md(v) = (w = filter(isfinite, v); isempty(w) ? NaN : median(w))
         # D is PINNED in the fixed-order arms: it is a constant, not an estimand, so there is
         # nothing to diagnose and the columns print as dashes rather than a misleading NaN.
-        (s1k, ntime) = timing_s1k(D, t, ms)
-        essb = md(mu9)                      # quant3 returns (Rhat, ESSbulk, ESStail, n)
+        (s1k, ntime) = timing_s1k(D, t, ms, TIMEUSE[])
+        essb = md(mu9)                      # MEDIAN cell's bulk ESS (see quant3)
         # ess() on a (draws, chains, params) array POOLS the chains, so essb is the total
         # over all four. It must therefore be divided by the FOUR-chain wall-clock, not one
-        # chain's, which is also the convention Table E.1 uses.
+        # chain's, which is also the convention Table E.1 uses. Since 2026-12-05 essb is the
+        # MEDIAN cell rather than the mean, so ESSb/s is the median cell's ESS per second.
         esss = (isfinite(essb) && isfinite(s1k) && s1k > 0) ?
                essb / (length(CHAINS) * s1k * nsweeps_of(D, t, ms) / 1000) : NaN
         dcell = D > 0 ? "       ---       ---      ---" :
                 @sprintf("   %9.0f %9.0f %8.2f", md(d9), md(de), md(d5))
         @printf("%-28s %10.0f %9.0f %9.0f %8.2f %9.4f  %s   (timing n=%d)\n",
                 lab, s1k, essb, md(mue), md(mu5), esss, dcell, ntime)
-        DIAGROW[(D, t)] = (s1k = s1k, eb = essb, et = md(mue), rh = md(mu5), eps = esss)
+        # The median alone cannot answer "is every evaluation backed by enough ESS", so the
+        # worst cell and the share under the floor are printed underneath each row.
+        @printf("%-28s   (mu: worst cell ESS bulk %.0f / tail %.0f; %.1f%% of cells under %d)\n",
+                "", md(mu9n), md(muen), md(mulo), ESSFLOOR)
+        @printf("%-28s   (held-out log predictive, one scalar chain: Rhat %.3f, ESS bulk %.0f, tail %.0f)\n",
+                "", md(ll5), md(ll9), md(llt))
+        DIAGROW[(D, t)] = (s1k = s1k, eb = essb, et = md(mue), rh = md(mu5), eps = esss,
+                           rhmax = md(mu5x), drhmax = md(d5x),
+                           ebmin = md(mu9n), etmin = md(muen), eblow = md(mulo),
+                           deb = md(d9), det = md(de), drh = md(d5),
+                           debmin = md(d9n), deblow = md(dlo),
+                           dvary = isempty(dvary) ? NaN : median(dvary),
+                           dtot  = isempty(dtot)  ? NaN : median(dtot),
+                           llrh = md(ll5), lleb = md(ll9), llet = md(llt))
         D == 0 && !isempty(dvary) &&
-            @printf("%-28s   (D varies in %d of %d tracked cells; the rest sit at the Dmax ceiling)\n",
-                    "", round(Int, median(dvary)), round(Int, median(dtot)))
+            @printf("%-28s   (D:  worst cell ESS bulk %.0f; %.1f%% under %d; D varies in %d of %d tracked cells, the rest sit at the Dmax ceiling)\n",
+                    "", md(d9n), md(dlo), ESSFLOOR, round(Int, median(dvary)), round(Int, median(dtot)))
     end
 
     println()
     println("Every figure is the median across the available train/test splits. Rhat is the")
-    println("median split-Rhat over the 300 tracked cells; ESS is POOLED over the four chains.")
+    println("median split-Rhat over the 300 tracked cells; ESS is the MEDIAN cell's, POOLED")
+    println("over the four chains (it was the mean over cells before 2026-12-05, which runs")
+    println("about 3x higher because the distribution over cells is right-skewed).")
     println("ESSb/s divides it by the four-chain wall-clock. D is pinned in fixed-order arms, hence")
-    println("the dashes. TIMING IS FROM sapphirerapids CELLS ONLY (n shown per row): the grid")
+    println("the dashes. TIMING IS FROM $(TIMEUSE[]) CELLS ONLY (n shown per row): the grid")
     println("was not pinned to a hardware class and the spread between classes is larger than")
     println("the spread between arms, so mixing them would be meaningless.")
     println("theta and phi are deliberately not tabulated: at K = 5 the factors are not")
@@ -401,9 +530,14 @@ function main()
     # which code revision produced each cell.
     println()
     envs = Set{Tuple}()
-    for (D, t, _) in allcfg, m in avail[(D,t)], c in CHAINS
-        r = loadrun(D, t, m, c)
-        push!(envs, (r["cpu"], r["nthreads"], r["julia"], r["gitcommit"]))
+    for (D, t, _) in allcfg, m in (DIAGONLY ? [] : avail[(D,t)]), c in CHAINS
+        # jldopen + four reads, NOT loadrun: this wants four scalars, and loadrun pulls the
+        # whole ~200 MB companion. Over the 120 cells of a full grid that was ~24 GB of
+        # Lustre traffic for about 4 kB of provenance, and it ran after the diagnostics
+        # block so it looked like the script had hung.
+        envs = push!(envs, jldopen(f -> (read(f, "cpu"), read(f, "nthreads"),
+                                         read(f, "julia"), read(f, "gitcommit")),
+                                   path(D, t, m, c), "r"))
     end
     if isempty(envs)
         println("environment: no complete runs to report")
@@ -414,8 +548,9 @@ function main()
             println("  NOTE: the grid spans more than one node class and code revision. The")
             println("  revisions differ only in checkpointing and exit-code handling -- none")
             println("  touches the sampler or the model -- so the posterior is unaffected and")
-            println("  the information gain above is sound. Timing is not reported for this")
-            println("  reason; quote a dedicated pinned-hardware benchmark instead.")
+            println("  the information gain above is sound. The timing column is restricted to")
+            println("  $(TIMEUSE[]) cells for the same reason, so it compares arms within one")
+            println("  class rather than across the grid.")
         end
     end
 
@@ -504,6 +639,30 @@ function write_tables()
             "model & s/1k it & ESS\$_{\\mathrm{bulk}}\$ & ESS\$_{\\mathrm{tail}}\$",
             "  & \\multicolumn{1}{c}{\$\\widehat{R}\$} & ESS\$_{\\mathrm{bulk}}\$/s \\\\",
             "\\midrule"], rows, ["\\bottomrule", "\\end{tabular}"]))
+    end
+
+    # ---- Appendix diagnostics: THE NUMBERS ONLY.
+    #
+    # This writes a CSV and no LaTeX. Formatting lives in
+    # summary/covid/figures/make_diag_table.py, which reads this file. Keeping the two apart
+    # matters because computing these numbers is an hour-long pass over the grid while
+    # changing a column is a formatting decision -- when the emitter lived here, every
+    # change of mind about the columns cost another full run.
+    if !isempty(DIAGROW)
+        g(x, d) = isfinite(x) ? @sprintf("%.*f", d, x) : ""
+        csv = ["model,s_per_1k,mu_rhat,mu_rhat_max,mu_essbulk,mu_essbulk_min,mu_esstail," *
+               "mu_pct_under_400,mu_essbulk_per_s,d_rhat,d_rhat_max,d_essbulk,d_essbulk_min," *
+               "d_esstail,d_pct_under_400,d_cells_varying,d_cells_tracked"]
+        for (D, t, lab) in ROWLAB
+            haskey(DIAGROW, (D, t)) || continue
+            r = DIAGROW[(D, t)]
+            push!(csv, join(("\"" * lab * "\"", g(r.s1k, 1), g(r.rh, 4), g(r.rhmax, 4),
+                             g(r.eb, 1),
+                             g(r.ebmin, 1), g(r.et, 1), g(r.eblow, 2), g(r.eps, 6),
+                             g(r.drh, 4), g(r.drhmax, 4), g(r.deb, 1), g(r.debmin, 1), g(r.det, 1),
+                             g(r.deblow, 2), g(r.dvary, 0), g(r.dtot, 0)), ","))
+        end
+        length(csv) > 1 && write_file("covid_diagnostics_k3.csv", csv)
     end
 end
 

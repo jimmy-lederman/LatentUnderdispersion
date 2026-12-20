@@ -47,9 +47,11 @@ INDIR = os.environ.get("STRUCTDIR", os.path.join(
     HERE, "..", "..", "..", "output", "covid", "structure", "full_samples_eps0"))
 SUFFIX = os.environ.get("MAPSUFFIX", "_eps0")
 
-# county loadings, and the time curves they are scaled by
-df2 = pd.read_csv(os.path.join(INDIR, "revision_U_NK5D.csv"))
-V_KM = pd.read_csv(os.path.join(INDIR, "revision_V_KM5D.csv")).to_numpy()
+# county loadings, and the time curves they are scaled by. UFILE/VFILE let a different
+# run be mapped without copying the script: the K=3 K-grid run writes revision_U_NK.csv
+# and revision_V_KM.csv, the published eps=0 grid wrote the *5D.csv pair.
+df2 = pd.read_csv(os.path.join(INDIR, os.environ.get("UFILE", "revision_U_NK5D.csv")))
+V_KM = pd.read_csv(os.path.join(INDIR, os.environ.get("VFILE", "revision_V_KM5D.csv"))).to_numpy()
 
 # county labels from the data matrix; row 0 is the day-of-week header row, as in the notebook
 dftrue = pd.read_csv(os.path.join(HERE, "..", "..", "..", "figures", "covid",
@@ -65,8 +67,16 @@ blues9 = [
     "rgb(8,48,107)",
 ]
 
-# spring, summer, late-autumn -- peaks 1, 2 and 4 of five, matching the time panels
-KLIST = [1, 2, 4]
+# spring, summer, late-autumn -- peaks 1, 2 and 4 of five, matching the time panels. At any
+# other K there is no such hand-picked list, so map every factor in peak-date order, which
+# is the order make_timecomponent.jl lays the time panels out in. KLIST overrides either way.
+K = V_KM.shape[0]
+if "KLIST" in os.environ:
+    KLIST = [int(x) for x in os.environ["KLIST"].split(",")]
+elif K == 5:
+    KLIST = [1, 2, 4]
+else:
+    KLIST = sorted(range(1, K + 1), key=lambda k: int(V_KM[k - 1].argmax()))
 bins = [1, 10, 100, 1000]
 
 for n, k in enumerate(KLIST, start=1):

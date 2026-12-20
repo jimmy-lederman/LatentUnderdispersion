@@ -143,3 +143,14 @@ analysis/synthetic/factor_model/capacity_analysis.png
 analysis/synthetic/factor_model/gc_anomaly_entries.csv
 analysis/synthetic/factor_model/sweep/orbit_diagnostic.csv
 summary/synthetic/factor_model/figures/factorsfig.png
+
+# Rendered figures beside their generators. summary/ is code; the copy of each figure that
+# matters is the one installed under draft/figures/, and keeping a second one tracked here
+# means two versions of the same panel in the repository. factorsfig.pdf is the exception
+# and stays tracked: Section 6.3's figure needs cluster output a clone cannot rebuild
+# (figsamples_b/ and gen/data/), so shipping the rendered PDF is the only way a reviewer
+# sees it at all. The seed sweeps these came from are in tests/factor_model/superseded/.
+summary/synthetic/factor_model/figures/factorsfig_C_s*.pdf
+summary/synthetic/factor_model/figures/factorsfig_C_s*.png
+summary/synthetic/factor_model/figures/inforate_dots.pdf
+summary/synthetic/factor_model/figures/inforate_dots.png

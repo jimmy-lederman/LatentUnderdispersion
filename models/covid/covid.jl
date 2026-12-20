@@ -247,6 +247,49 @@ function sample_prior(model::covid4,info=nothing,constantinit=nothing)
         end
     end
 
+    # OPT-IN D-surface init correction, DINITP in (0,1). Off by default: DINITP unset
+    # reproduces the previous behaviour exactly.
+    #
+    # The prior draw gives Beta mean-zero and Tau a driftless random walk from 0
+    # (tauc=1, taud=0, start_tau=0), so Beta*Tau centres at 0, logistic(0)=0.5 and
+    # E[D] = (Dmax-1)*0.5 + 1 = 5 -- far below the posterior's ~7.8. EVERY chain therefore
+    # starts ~1.7 logits low, on the same side, and has to climb. Shifting that level is
+    # the slow direction: alpha | D under Polya-Gamma has precision sum(omega) over ~N*M
+    # cells, so the level drifts ~1e-3 per sweep. At K=5 the likelihood pull is strong
+    # enough that every chain breaks through by ~3200 sweeps; at K=3 it is weaker and a
+    # chain can still be climbing at sweep 30000. That is a bad start, not a mode.
+    #
+    # This does NOT add an intercept and does not change the model -- it only moves where
+    # the chain begins. Same idea as scale-correcting phi at init. Give different chains
+    # different DINITP so they stay dispersed and Rhat keeps its meaning.
+    let dinitp = parse(Float64, get(ENV, "DINITP", "0"))
+        if dinitp > 0
+            @assert 0 < dinitp < 1 "DINITP must be in (0,1), got $dinitp"
+            Beta_NQ .= abs.(Beta_NQ) .+ 0.5          # both fields positively centred, so
+            Tau_QM  .= abs.(Tau_QM)  .+ 0.5          # their product has a positive mean
+            F = Beta_NQ * Tau_QM
+            mbt = sum(F) / length(F)
+            Tau_QM .*= log(dinitp / (1 - dinitp)) / max(mbt, 1e-8)
+            # logistic is concave above 0, so matching the mean LOGIT undershoots the mean
+            # p by several points (0.85 -> 0.78). Bisect the scale so DINITP is the mean p
+            # it claims to be, and the knob reads directly as mean D = (Dmax-1)*p + 1.
+            meanp(sc) = (G = (Beta_NQ * Tau_QM) .* sc; sum(logistic.(G)) / length(G))
+            lo, hi = 0.0, 1.0
+            while meanp(hi) < dinitp && hi < 1e6; hi *= 2; end
+            for _ in 1:60
+                mid = 0.5 * (lo + hi)
+                meanp(mid) < dinitp ? (lo = mid) : (hi = mid)
+            end
+            Tau_QM .*= 0.5 * (lo + hi)
+            F = Beta_NQ * Tau_QM
+            pbar = sum(logistic.(F)) / length(F)
+            println("D-init: DINITP=", dinitp,
+                    "  mean logit ", round(sum(F) / length(F), digits=4),
+                    "  mean p ", round(pbar, digits=4),
+                    "  implied mean D ", round(1 + (model.Dmax - 1) * pbar, digits=3))
+        end
+    end
+
     D_NM = 2*rand.(Binomial.(Int((model.Dmax - 1)/2), logistic.(Beta_NQ * Tau_QM))) .+ 1
 
 

@@ -62,9 +62,16 @@ step "Section 7.1 / Table E.1  (flights_inforate, flights_compute)" \
 # Only the LAST grid run here leaves its tables in draft/tables/, so the paper's grid goes
 # last. eps = 0.5 is run first for the robustness comparison in the printed output.
 for d in infogain infogain_eps0; do
-  step "Section 7.2 / Tables E.2, E.4  (COVID, INFOGAINDIR=$d)" \
+  step "Section 7.2 / Table E.2 + diagnostics CSV  (COVID, INFOGAINDIR=$d)" \
     env INFOGAINDIR="$d" julia --project=. summary/covid/summarize_covid.jl
 done
+
+# Table E.4 is two programs on purpose. Computing the diagnostics is an hour-long pass over
+# the 120-cell grid and ends in covid_diagnostics_k3.csv; choosing and formatting the
+# columns is a second's work on that CSV. Keeping them apart means the table can be
+# recolumned without touching the cluster.
+step "Section 7.2 / Table E.4  (COVID diagnostics, formatting)" \
+  python3 summary/covid/figures/make_diag_table.py
 
 # Table E.3 pairs two grids that differ only in the phi prior, so it has its own generator.
 step "Appendix E / Table E.3  (COVID phi-prior comparison)" \

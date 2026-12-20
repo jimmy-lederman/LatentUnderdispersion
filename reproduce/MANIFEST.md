@@ -25,7 +25,7 @@ bash reproduce/make_tables.sh
 
 | float | status | how |
 |---|---|---|
-| `fig:recoverpoisson` (`figures/BothRecovery.pdf`) | **panels** → `figures/panels/recovery/` | `recovery/figures/export_panel_data.jl` then `make_panels.py` |
+| `fig:recoverpoisson` (`figures/BothRecovery.pdf`) | **panels** → `figures/panels/recovery/` | `recovery/figures/make_poisson_panels.jl`, `make_negbin_panels.jl` |
 | `table:poisrecover` | **generated** → `tables/recovery_poisson.tex` | `summarize_recovery.jl` — commented out in the draft |
 | `table:nbrecover` | **generated** → `tables/recovery_negbin.tex` | same command — commented out in the draft |
 
@@ -53,10 +53,15 @@ python3 summary/synthetic/factor_model/make_tables.py --design B --diag-layout t
 python3 summary/synthetic/sparse_priors/make_sparse_table.py
 ```
 
-Inputs are the packed per-cell sweep `cluster/results_b.csv` (8000 cells) and `sparse_priors/results_b.csv` + `sparse/results_b_a1_closedform.csv` (1500 + 150 cells),
-all tracked. The second sparse grid is **not** superseded: the a = 1 re-run landed on faster
-nodes and `make_sparse_table.py` uses it as the hardware probe that corrects the two
-wall-clock columns.
+Inputs are the packed per-cell sweeps `summary/synthetic/factor_model/results_b.csv`
+(8000 cells) and `summary/synthetic/sparse_priors/results_b.csv` (1500 cells), both
+tracked and both read from beside their generator.
+
+An earlier plan paired the sparse grid with an a = 1 re-run on faster nodes
+(`results_b_a1_closedform.csv`) as a hardware probe correcting the two wall-clock columns.
+That file was never produced and `make_sparse_table.py` does not read it; Table D.3's
+timings are as measured on the grid's own nodes. `reproduce/pack_results.py` still names
+the directory, so packing it is a no-op.
 
 Each of those files is one sweep's per-cell CSVs concatenated by `reproduce/pack_results.py`
 — 8000 single-row files per Section 6.3 sweep, which is the right shape for a restartable
@@ -75,7 +80,7 @@ regenerates the second. Every table above runs from a clone with no cluster acce
 | float | status | how |
 |---|---|---|
 | `table:info_flight` (Table 2) | **generated** → `tables/flights_inforate.tex` | `julia --project=. summary/flights/summarize_flights.jl` |
-| `fig:flight_postpreds` (`figures/flights/flights_all_revision.pdf`) | **panels** → `figures/panels/flights/` | `flights/figures/export_panel_data.jl` then `make_panels.py` |
+| `fig:flight_postpreds` (`figures/flights/flights_all_revision.pdf`) | **panels** → `figures/panels/flights/` | `flights/figures/make_panel_a.jl`; `export_route_data.jl` then `make_panel_b.jl`, `make_panel_c.py` |
 | `table:flightcompute` (Table E.1) | **generated** → `tables/flights_compute.tex` | same command |
 | `table:info_flight_STAR` | — | commented out in the draft |
 
@@ -95,11 +100,11 @@ Output lands in `output/flights/revisionsamples/`, which `summarize_flights.jl` 
 
 | float | status | how |
 |---|---|---|
-| `COVID_forecast` (`figures/covid/forecast10legend_revision.pdf`) | **panels** → `figures/panels/covid_forecast/` | `compile_figdata.jl` then `covid/figures/make_forecast_panels.py` |
-| `COVID_structure` (`figures/covid/structure_revision2.pdf`) | **panels** → `figures/panels/covid_structure/` | `compile_figdata.jl` then `covid/figures/make_structure_panels.py` |
+| `COVID_forecast` (`figures/covid/forecast10legend_revision.pdf`) | **panels** → `figures/panels/covid_forecast/` | `compile_figdata.jl` then `covid/figures/make_forecast_panels.jl` |
+| `COVID_structure` (`figures/covid/structure_revision2.pdf`) | **panels** → `figures/panels/covid_structure/` | `export_structure_csv.jl` then `covid/figures/make_timecomponent.jl` and `make_countymaps.py` |
 | `table:COVIDinfo` (Table E.2) | **generated** → `tables/covid_inforate.tex` | `julia --project=. summary/covid/summarize_covid.jl` |
 | `table:COVIDprior` (Table E.3) | **generated** → `tables/covid_prior.tex` | `julia --project=. summary/covid/make_prior_table.jl` — pairs two grids, so it is its own script |
-| `table:COVIDdiag` (Table E.4) | **generated** → `tables/covid_diagnostics.tex` | `summarize_covid.jl` |
+| `table:COVIDdiag` (Table E.4) | **generated** → `tables/covid_diagnostics_k3.tex` | `summarize_covid.jl` writes the CSV, then `covid/figures/make_diag_table.py` |
 
 The campaign is `analysis/covid/runcovid.jl`, one chain per invocation:
 
@@ -219,7 +224,7 @@ match** — see "Known gaps".
 |---|---|---|
 | predictive coverage 95.7% / width 35.7 min, against 98.1% / 45.1 min | §7.1 | `summarize_flights.jl`, "PREDICTIVE COVERAGE" block — **reproduces** 95.7% and 98.1% exactly; widths come out 36.1 and 45.3 |
 | MedNB sits $0.009 \pm 0.001$ nats behind NB | §6.3 | `make_tables.py` (the paired statistic behind Table 1) |
-| median $\widehat{R}$ 1.23 for $\mu_{i,t}$ against 1.04 | Appendix E | `summarize_covid.jl` → `tables/covid_diagnostics.tex` |
+| median $\widehat{R}$ 1.23 for $\mu_{i,t}$ against 1.04 | Appendix E | `summarize_covid.jl` → `make_diag_table.py` → `tables/covid_diagnostics_k3.tex` |
 | information gain from the prior, 0.251 and 0.056 | Appendix E | `make_prior_table.jl` → `tables/covid_prior.tex` |
 | compute time 2.5 min per 100 iterations | §7.2 | **no source** — see "Known gaps" |
 | largest posterior probability of underdispersion ≈ 0.1 | Appendix E | **no source** — genes, revision-1 result |

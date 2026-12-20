@@ -80,7 +80,7 @@ function main()
         isdir(d) || (println("missing grid $d -- nothing to do"); return)
     end
 
-    rate = Dict{Tuple{String,Int},Float64}()      # (grid, D) -> mean information rate
+    rate = Dict{Tuple{String,Int},Float64}()      # (grid, D) -> mean LPPD-bar
     pc   = Dict{Tuple{String,Int},Dict{Int,Vector{Float64}}}()
     for (name, dir) in (("markov", MARKOV), ("iid", IID)), D in (BASE_D, INF_D)
         ms = complete(dir, D)
@@ -116,17 +116,17 @@ function main()
     lines = [
       "\\begin{tabular}{lccc}",
       "\\toprule",
-      " & \\multicolumn{2}{c}{information rate \$(\\uparrow)\$} & \\\\",
+      " & \\multicolumn{2}{c}{\$\\shortoverline{\\textrm{LPPD}}\$ \$(\\uparrow)\$} & \\\\",
       "\\cmidrule(lr){2-3}",
       "\$\\phi_{k,t}\$ prior & \$D_{i,t} \\teq 1\$ & \$D_{i,t}\$ inferred",
-      "  & gain from inferring \$D_{i,t}\$ \\\\",
+      "  & \$\\Delta\\shortoverline{\\textrm{LPPD}}\$ from inferring \$D_{i,t}\$ \\\\",
       "\\midrule",
       @sprintf("gamma-Markov   & \$%.3f\$ & \$%.3f\$ & %s \\\\",
                rate[("markov", BASE_D)], rate[("markov", INF_D)], fmt(mg[1], mg[2], bestrow)),
       @sprintf("independent    & \$%.3f\$ & \$%.3f\$ & %s \\\\",
                rate[("iid", BASE_D)], rate[("iid", INF_D)], fmt(ig[1], ig[2], !bestrow)),
       "\\midrule",
-      @sprintf("gain from the prior & %s & %s & \\\\",
+      @sprintf("\$\\Delta\\shortoverline{\\textrm{LPPD}}\$ from the prior & %s & %s & \\\\",
                fmt(cb[1], cb[2], false), fmt(ci_[1], ci_[2], true)),
       "\\bottomrule",
       "\\end{tabular}"]
