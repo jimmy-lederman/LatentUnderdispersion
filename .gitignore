@@ -49,7 +49,7 @@ analysis/**/older*/
 analysis/**/older*/**
 
 # INVESTIGATION, NOT DELIVERABLES. Each study accumulated diagnostic, validation and
-# planning material -- Geweke and Schein joint-distribution tests, mode censuses, epsilon
+# planning material -- Geweke and paired joint-distribution tests, mode censuses, epsilon
 # ladders, A/B probes, PLAN and FINDINGS notes. None of it produces a table or figure and
 # nothing in the draft cites any of it, so it lives in tests/ and is not tracked. The
 # scripts still run; their relative paths were adjusted for the shallower location.

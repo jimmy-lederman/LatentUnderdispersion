@@ -40,7 +40,7 @@ end
 # R/(R+i-1) >= tol are drawn exactly, the rest are replaced by a Poisson with the same
 # mean. That Poisson has variance sum p_i instead of sum p_i(1-p_i), so the tail's
 # variance is inflated by up to a factor 1/(1-tol). The paper's value 0.4 is a visible
-# bias once the theta step mixes (the Schein test only hides it under the slow thinning
+# bias once the theta step mixes (the paired test only hides it under the slow thinning
 # sampler: hybrid sampler, 1200 x 30 sweeps, phi mean -2.6% at p = 3e-4 with 0.4, passes
 # with an exact CRT). 0.02 makes the head exact up to i = 49R and bounds the tail's
 # variance error by 2%; on the full matrix (R ~ 1e3, Y ~ 1e6) that is under 1% of the
@@ -48,7 +48,7 @@ end
 const CRT_TOL = Ref(0.02)
 # Test switch: draw tau columns with an explicit precision matrix and MvNormal (the
 # original serial formulation) instead of the Cholesky-factor draw, to bisect the tau
-# bias seen in the realistic-regime Schein test.
+# bias seen in the realistic-regime paired test.
 const TAU_NAIVE = Ref(false)
 # Group moves on each factor's trajectory (phi_group_move!), off by default; the cluster
 # driver and the test harness switch it on. See the function for what it does.

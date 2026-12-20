@@ -68,7 +68,7 @@ The per-cell results of the reported sweep ship packed as `results_stair.csv`, s
 tables regenerate from a clone without touching a cluster. The simulated datasets and the
 posterior samples behind the data figure (65 MB) do not ship; re-running
 `make_datasets_stair.R` reproduces the first. The validation and investigation work behind the section — Geweke and
-Schein tests, the floor/ceil check, the capacity analysis — is kept out of this tree: it
+Paired tests, the floor/ceil check, the capacity analysis — is kept out of this tree: it
 produces nothing in the paper and nothing in the draft cites it.
 
 ## factor_model/sparse_priors/ — Appendix D.3

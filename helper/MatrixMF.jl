@@ -301,7 +301,7 @@ function gandyscottTest(model::MatrixMF, varlist::Vector{String}; nsamples=1000,
     return f_samples, b_samples
 end
 
-function scheinTest(model::MatrixMF, varlist::Vector{String}; nsamples=1000, nthin=5, info=nothing, skipupdate=nothing)
+function pairedTest(model::MatrixMF, varlist::Vector{String}; nsamples=1000, nthin=5, info=nothing, skipupdate=nothing)
     f_samples = Dict("$key" => [] for key in varlist)
     b_samples = Dict("$key" => [] for key in varlist)
     @showprogress for i in 1:nsamples
@@ -324,14 +324,14 @@ function scheinTest(model::MatrixMF, varlist::Vector{String}; nsamples=1000, nth
     return f_samples, b_samples
 end
 
-function sequential_test(model::MatrixMF, varlist::Vector{String}; nsamples=1000, nthin=5, iterations=10, alpha=0.05, delta = 10, funcs = [Statistics.var, geometric_mean], info=nothing,test="schein")
+function sequential_test(model::MatrixMF, varlist::Vector{String}; nsamples=1000, nthin=5, iterations=10, alpha=0.05, delta = 10, funcs = [Statistics.var, geometric_mean], info=nothing,test="paired")
     beta = alpha/iterations
     nu = beta^(1/iterations)
     
     for i in 1:iterations
         println(nu + beta)
-        if test == "schein"
-            fsamples, bsamples = scheinTest(model,varlist,nsamples=nsamples,nthin=nthin,info=info)
+        if test == "paired"
+            fsamples, bsamples = pairedTest(model,varlist,nsamples=nsamples,nthin=nthin,info=info)
         elseif test == "geweke"
             fsamples, bsamples = gewekeTest(model,varlist,nsamples=nsamples,nthin=nthin,info=info)
         else
