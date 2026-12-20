@@ -125,6 +125,7 @@ DRAFT_NAME = "factorsfig.pdf"
 # truth and data agree by construction. The paper's tables are all design B, so
 # the figure defaults to B; pass "A" only to reproduce the submitted version.
 if DESIGN == "A":
+    # Design A data does not ship; this branch needs an archive that still has it.
     DATADIR = os.path.join(HERE, "../../../../revison_experiments/factorexperiment/data")
     SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/figsamples")
     DATAFILE, TRUTHFILE = f"{DATASET}factor.csv", f"{DATASET}U_NK2.csv"

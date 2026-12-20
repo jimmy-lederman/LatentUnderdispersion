@@ -1,5 +1,5 @@
 # One array task of the DESIGN B run: a freshly drawn dataset per seed
-# (gen/make_datasets.R) rather than one fixed matrix per DGP. Loads
+# (gen/make_datasets_stair.R for the reported design C) rather than one fixed matrix per DGP. Loads
 # packages/models ONCE, then runs all of this task's cells in-process
 # (round-robin: cells task_id, task_id + njobs, ...). Skips completed cells;
 # a cell failure is logged and does not kill the task.

@@ -111,26 +111,31 @@ helper/OrderStatsSampling_fast.jl
 
 # What is left of revision2_experiments/ after the Section 6.3, 7.1 and 7.2 trees moved
 # under analysis/: the standalone efficiency review, which produces no table or figure.
-!revision2_experiments/
-revision2_experiments/*
-!revision2_experiments/perf_review/
-revision2_experiments/perf_review/*
-!revision2_experiments/perf_review/bench_by_dataset.jl
+# revision2_experiments/ does not ship. bench_by_dataset.jl used to, but it reads the
+# revision-1 factorexperiment/ datasets, which no longer ship either, and it produces no
+# table or figure -- nothing in the draft cites it.
+revision2_experiments/
 
-# Section 6.3 shared helpers + the simulated datasets they are run on
+# Section 6.3 shared helpers. mcmc_stuff.jl is the only file here a reviewer needs: it is
+# include()d by cell_lib.jl, sparse_lib.jl and both recovery drivers.
+#
+# factorexperiment/ does NOT ship. It holds factordata.Rmd and the 16 CSVs it wrote --
+# one fixed matrix per DGP, from a single set.seed(123). That is the revision-1 data
+# ("design A"), and the paper no longer reports it: Section 6.3 and Appendix D are built
+# on the staircase design, whose generator is analysis/synthetic/factor_model/gen/
+# make_datasets_stair.R. The only code left reading these CSVs is the dead design A
+# branch of cell_lib.jl and make_factorfig.py, and an unused dataset entry in
+# sparse_lib.jl -- Table D.3 runs on SparsePois/SparsePoisHi from make_sparse_data.jl.
 !revison_experiments/
 revison_experiments/*
 !revison_experiments/mcmc_stuff.jl
-!revison_experiments/factorexperiment/
-revison_experiments/factorexperiment/*
-!revison_experiments/factorexperiment/data/
-revison_experiments/factorexperiment/data/*
-!revison_experiments/factorexperiment/data/*.csv
-!revison_experiments/factorexperiment/data/*.Rmd
 
-# Section 6.3 data generation: the script is the only record of how the four
-# data-generating processes were simulated, so it ships; the 3000 CSVs it writes do not.
-!analysis/synthetic/factor_model/gen/make_datasets.R
+# Section 6.3 data generation. make_datasets_stair.R is the only record of how the four
+# data-generating processes behind the REPORTED results were simulated, so it ships; the
+# CSVs it writes do not. make_datasets.R, which draws the disjoint-support design B data,
+# is superseded and stays out -- nothing in the paper is built from that sweep.
+!analysis/synthetic/factor_model/gen/make_datasets_stair.R
+analysis/synthetic/factor_model/gen/make_datasets.R
 
 # Section 6.3 sparse-prior grids, packed
 # (the two .csv files are files, not the excluded directories of the same name, so the

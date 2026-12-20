@@ -27,6 +27,8 @@ DATA = Dict(
   "SparseCMP" => (joinpath(SWEEP, "data/SparseCMPfactor.csv"), joinpath(SWEEP, "data/SparseCMPU_NK.csv")),
   "SparsePois"=> (joinpath(SWEEP, "data/SparsePoisfactor.csv"), joinpath(SWEEP, "data/SparsePoisU_NK.csv")),
   "SparseHi"  => (joinpath(SWEEP, "data/SparseHifactor.csv"), joinpath(SWEEP, "data/SparseHiU_NK.csv")),
+  # Unused by Table D.3, which runs on SparsePois/SparsePoisHi. The revision-1 data
+  # this entry points at does not ship.
   "CMP"       => (joinpath(HERE, "../../../../revison_experiments/factorexperiment/data/CMPfactor.csv"),
                   joinpath(HERE, "../../../../revison_experiments/factorexperiment/data/CMPU_NK2.csv")))
 

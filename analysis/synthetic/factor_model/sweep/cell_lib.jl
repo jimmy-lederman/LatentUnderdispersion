@@ -51,7 +51,7 @@ function run_one(dataset::String, mname::String, seed::Int;
     # only the heldout mask and the chain inits, so replicates are train/test
     # splits of a single dataset.
     #
-    # DESIGN B: a freshly drawn dataset per seed (gen/make_datasets.R), so
+    # DESIGN B: a freshly drawn dataset per seed (gen/make_datasets.R, NOT shipped), so
     # replicates vary the dataset AND its mask, and the reported SE is a
     # sampling SE over datasets. B writes to results_b/ -- never results/ --
     # because run_task skips on the existence of results/<ds>_<model>_<seed>.csv
@@ -64,6 +64,7 @@ function run_one(dataset::String, mname::String, seed::Int;
     @assert design in ("A", "B", "C") "design must be \"A\", \"B\" or \"C\", got $design"
 
     if design == "A"
+        # Design A data does not ship -- this branch is here for an archive that has it.
         datadir = joinpath(@__DIR__, "../../../../revison_experiments/factorexperiment/data")
         datafiles = Dict("CMP" => "CMPfactor.csv", "GC" => "GCfactor.csv",
                          "Poisson" => "Poisfactor.csv", "NB" => "NBfactor.csv")

@@ -81,7 +81,7 @@ DRAFT = os.path.join(HERE, "..", "..", "..", "draft", "tables")
 
 # --design selects which campaign to read:
 #   A  results/     250 train/test splits of ONE fixed matrix per DGP
-#   B  results_b/   250 freshly drawn datasets (gen/make_datasets.R)
+#   B  results_b/   250 freshly drawn datasets (gen/make_datasets.R, not shipped)
 # Only ONE of these goes in the paper, but both are always written to tables/
 # under a design-suffixed name so they can be compared before choosing. The
 # draft copy is overwritten by whichever --design is passed, so the paper

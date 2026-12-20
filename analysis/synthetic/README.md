@@ -47,24 +47,28 @@ A cluster campaign with its own SLURM array, task driver and recomputation passe
 
 | path | what |
 |---|---|
-| `gen/make_datasets.R` | generates the four data-generating processes |
-| `cluster/cell_lib.jl` | the shared fit library every cell runs through |
-| `cluster/run_task_b.jl` + `submit_array_b.sbatch` | the 8000-cell sweep; `cell_lib.jl` computes the diagnostics as each cell finishes |
-| `cluster/make_tables.py` | Table 1 and Table D.1 |
-| `cluster/results_b.csv` | the sweep, packed: one row per cell, every column both tables need |
-| `figures/make_factorfig.py` | the Section 6.3 figure |
-| `cluster/setup_cluster.sh` | one-time cluster setup |
+| `factor_model/gen/make_datasets_stair.R` | generates the four data-generating processes |
+| `factor_model/sweep/cell_lib.jl` | the shared fit library every cell runs through |
+| `factor_model/sweep/run_task_b.jl` | the 8000-cell sweep; `cell_lib.jl` computes the diagnostics as each cell finishes |
+| `summary/synthetic/factor_model/make_tables.py` | Table 1 and Table D.1 |
+| `summary/synthetic/factor_model/results_stair.csv` | the sweep, packed: one row per cell, every column both tables need |
+| `summary/synthetic/factor_model/figures/make_inforate_fig.py` | the Section 6.3 figure |
 
-That is the whole of it. The campaign ran in two designs; **design B is what the paper
-reports** and the only one kept here. Design A is the submitted revision-1 sweep — its
-driver scripts are in `tests/factor_model/`, and its per-cell results are not in this tree,
-so `make_tables.py --design A` works only against an archive that still has them.
+That is the whole of it. The campaign ran in three designs and **design C, the staircase,
+is what the paper reports** — `make_tables.py --design C` reproduces both draft tables.
+Design A is the submitted revision-1 sweep and design B an intermediate one on disjoint
+supports; neither is reported, and neither one's data or generator is in this tree, so
+`--design A` and `--design B` work only against an archive that still has them.
 
-The per-cell results of the reported design-B sweeps ship packed as
-`cluster/results_b.csv`, so the tables regenerate from a clone without touching
-a cluster. The simulated datasets and the posterior samples behind the figure
-(`cluster/figsamples_b/`, 65 MB) do not ship; re-running `gen/make_datasets.R` reproduces
-the first. The validation and investigation work behind the section — Geweke and
+Design C differs from the earlier two on Theta: the three factor supports overlap in a
+staircase (1:11, 6:18, 14:20 wrapping to 1:6) rather than partitioning the rows, and all
+four DGPs share one Theta base shape so they differ only in the conditional law of Y.
+`make_datasets_stair.R` documents why.
+
+The per-cell results of the reported sweep ship packed as `results_stair.csv`, so the
+tables regenerate from a clone without touching a cluster. The simulated datasets and the
+posterior samples behind the data figure (65 MB) do not ship; re-running
+`make_datasets_stair.R` reproduces the first. The validation and investigation work behind the section — Geweke and
 Schein tests, the floor/ceil check, the capacity analysis — is kept out of this tree: it
 produces nothing in the paper and nothing in the draft cites it.
 
