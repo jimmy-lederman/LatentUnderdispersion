@@ -21,7 +21,7 @@
 # Writes one .jld per (type, D) holding the raw per-chain samples, plus results.jld holding
 # the 6 summary statistics per cell. summarize_recovery.jl turns those into the numbers the
 # draft quotes. The figure itself is assembled by hand from panel PDFs -- see
-# reproduce/MANIFEST.md.
+# summary/synthetic/recovery/summarize_recovery.jl.
 
 using Distributions, JLD, Random
 

@@ -15,7 +15,7 @@
 # Also writes draft/tables/recovery_poisson.tex and recovery_negbin.tex -- the tabular
 # only; the float, caption and label live in 6_2_parameter_recovery.tex, where both tables
 # are currently commented out. The figure is assembled by hand from panel PDFs and has no
-# generator in this repository -- see reproduce/MANIFEST.md.
+# generator in this repository.
 
 using JLD, Statistics, Printf
 

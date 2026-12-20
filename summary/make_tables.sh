@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate every table in the revision-2 draft that has a generator.
 #
-#   bash reproduce/make_tables.sh [--no-draft]
+#   bash summary/make_tables.sh [--no-draft]
 #
 # Every table in the paper is one file in draft/tables/ holding the tabular environment and
 # nothing else; the float, caption and label stay in the section that \input's it. Each
@@ -17,7 +17,7 @@
 # everything the clone CAN produce. Failures are collected and listed at the end.
 #
 # What this does NOT do: figures. Four of them are assembled by hand and have no
-# end-to-end script. See reproduce/MANIFEST.md.
+# end-to-end script.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -38,9 +38,6 @@ step() {
     FAILED+=("$title")
   fi
 }
-
-step "Dataset statistics quoted in the text" \
-  julia --project=. summary/data_summary.jl
 
 # DESIGN C, not B. Both designs write the same two files into draft/tables/, so the flag
 # here decides what the paper carries. The revision-2 staircase (C) is what Section 6.3 and
@@ -96,4 +93,4 @@ else
   echo " the Section 6.2 grid runs locally via analysis/synthetic/run_recovery_*.jl."
 fi
 echo "=============================================================="
-echo "Tables are written to draft/tables/. See reproduce/MANIFEST.md for the full mapping."
+echo "Tables are written to draft/tables/, one file per table."

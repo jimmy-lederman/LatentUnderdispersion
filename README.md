@@ -18,18 +18,15 @@ experiments, and all four case studies.
 ├── models/         # Model definitions
 ├── helper/         # Core sampling and data augmentation utilities
 ├── data/           # Datasets for the 4 case studies
-├── reproduce/      # Which script produces which table or figure, and a driver that runs them
-├── tests/          # Diagnostics and sampler validation (not tracked; nothing in the paper uses it)
+├── summary/        # Reads run output and writes the tables and figure panels
 └── draft/tables/   # One generated file per table (not tracked; the generators are)
 ```
 
-Each case-study folder holds its run and summarize scripts at the top level, with the
-revision-2 cluster campaign under `revision2/`.
+Each case-study folder holds its run and summarize scripts at the top level.
 
-**If you are checking a number in the paper, start at
-[`reproduce/MANIFEST.md`](reproduce/MANIFEST.md).** It lists every table and figure in the
-draft with the command that produces it, and is explicit about which pieces are generated
-and which are arranged by hand.
+The split is by what the code does: **`analysis/` produces run output, `summary/` reads it
+and writes a draft artifact.** `summary/make_tables.sh` and `summary/make_figures.sh` drive
+the second half.
 
 ## Getting Started
 
@@ -42,7 +39,7 @@ and which are arranged by hand.
 
 3. Regenerate every table in the paper:
    ```bash
-   bash reproduce/make_tables.sh
+   bash summary/make_tables.sh
    ```
    Each table is one file in `draft/tables/` holding the `tabular` and nothing else; the
    float, caption and label stay in the section that `\input`s it. Steps whose run output is
@@ -52,7 +49,7 @@ and which are arranged by hand.
 
 4. Build the pieces of the hand-assembled figures:
    ```bash
-   bash reproduce/make_figures.sh
+   bash summary/make_figures.sh
    ```
    Four figures in the paper are composed in Keynote. This writes each panel, and the data
    behind it, to `draft/figures/panels/`; the arrangement itself stays manual.
@@ -126,9 +123,8 @@ paper's configuration as its own defaults, so a bare invocation reproduces a cel
 - `analysis/birds/`, `analysis/genes/` — full model runs
 
 **`summary/` READS run output and writes a draft artifact** — every table generator and
-figure-panel script, mirroring the same study layout, plus `summary/data_summary.jl` for
-the statistics quoted in prose and `summary/figures_env/` for the plotting environment.
-`reproduce/make_tables.sh` and `reproduce/make_figures.sh` drive it.
+figure-panel script, mirroring the same study layout, plus `summary/figures_env/` for the
+plotting environment. `summary/make_tables.sh` and `summary/make_figures.sh` drive it.
 
 **`cluster/` schedules the runs** and is not tracked. It holds the SLURM harness for all
 three campaigns — queue settings, node constraints, depot and quota workarounds for one

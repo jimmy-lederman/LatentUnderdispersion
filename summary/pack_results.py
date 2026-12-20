@@ -12,7 +12,7 @@ so a reviewer runs exactly the same generator the author does.
 Rows are sorted by (dataset, model, seed) so the packed file is stable across runs and a
 re-pack produces no diff when nothing changed.
 
-usage:  python3 reproduce/pack_results.py [dir ...]
+usage:  python3 summary/pack_results.py [dir ...]
         with no arguments, packs the design-B sweep behind Table 1 and Table D.1, and the
         two sparse-prior grids behind Table D.3.
 """

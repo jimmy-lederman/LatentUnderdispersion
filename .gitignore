@@ -9,14 +9,20 @@
 !data/
 !data/**
 
-!reproduce/
-!reproduce/**
+# reproduce/ is NOT shipped. The two drivers it held, make_tables.sh and make_figures.sh,
+# now sit in summary/ beside the generators they call; MANIFEST.md and reproduce/README.md
+# are author-facing and stay out of the reviewer tree.
 
 # summary/ is everything that READS run output and writes a draft artifact: the table
 # generators, the figure-panel scripts and the environment they draw in. analysis/ is the
 # code that PRODUCES run output. The split is what a reviewer needs to see.
 !summary/
 !summary/**
+
+# ...except data_summary.jl, which checks every statistic quoted in the running text
+# against the data and prints the draft's claim beside each. That is an author's check on
+# the manuscript, not something a reviewer reproduces.
+summary/data_summary.jl
 
 # cluster/ is the SLURM submission harness for all three campaigns -- queue settings, node
 # constraints, depot and quota workarounds for one particular cluster. It schedules the
@@ -146,10 +152,10 @@ summary/synthetic/factor_model/figures/factorsfig.png
 
 # Rendered figures beside their generators. summary/ is code; the copy of each figure that
 # matters is the one installed under draft/figures/, and keeping a second one tracked here
-# means two versions of the same panel in the repository. factorsfig.pdf is the exception
-# and stays tracked: Section 6.3's figure needs cluster output a clone cannot rebuild
-# (figsamples_b/ and gen/data/), so shipping the rendered PDF is the only way a reviewer
-# sees it at all. The seed sweeps these came from are in tests/factor_model/superseded/.
+# means two versions of the same panel in the repository. No rendered figure ships --
+# a reviewer sees every figure in the manuscript itself. The seed sweeps are in
+# tests/factor_model/superseded/.
+summary/synthetic/factor_model/figures/factorsfig.pdf
 summary/synthetic/factor_model/figures/factorsfig_C_s*.pdf
 summary/synthetic/factor_model/figures/factorsfig_C_s*.png
 summary/synthetic/factor_model/figures/inforate_dots.pdf

@@ -12,7 +12,7 @@ julia --project=summary/figures_env -e 'using Pkg; Pkg.instantiate()'
 ```
 
 Every panel script that draws something runs under this environment; the scripts that only
-export CSVs run under the main one. `reproduce/make_figures.sh` uses the right one for each
+export CSVs run under the main one. `summary/make_figures.sh` uses the right one for each
 step, so normally you do not have to think about it.
 
 The two map panels (flights (c), the COVID county maps) are Python and use plotly, which is

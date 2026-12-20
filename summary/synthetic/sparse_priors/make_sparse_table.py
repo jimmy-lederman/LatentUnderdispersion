@@ -55,7 +55,7 @@ def load():
     """The grid: one row per (dataset, model, concentration, seed).
 
     Exploded (one single-row CSV per cell, the restartable form a SLURM array writes)
-    or packed by reproduce/pack_results.py, which is what the repository ships. The
+    or packed by summary/pack_results.py, which is what the repository ships. The
     exploded directory wins when it is present. The filename fields the exploded branch
     parses out are redundant -- dataset, model, ac and seed are columns in every row --
     so the packed branch reads them straight off the frame.

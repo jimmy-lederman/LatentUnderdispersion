@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the pieces of the hand-assembled figures.
 #
-#   bash reproduce/make_figures.sh
+#   bash summary/make_figures.sh
 #
 # Four figures in the draft are composed in Keynote from panel PDFs. Each panel script here
 # is a PORT of the notebook that actually produced that panel -- same library, same plot
@@ -17,7 +17,7 @@
 #
 # All sample inputs live under output/, by study: output/<study>/<campaign>/. Each script
 # takes its directory as an argument or an environment variable, so a different grid can be
-# drawn without moving anything. Which campaign feeds which panel is in reproduce/MANIFEST.md.
+# drawn without moving anything; each script's header names the campaign it reads.
 #
 # PORTED SO FAR
 #   Section 7.1 (b)  posterior mean of D_k by direction   <- makeflightplot.ipynb
@@ -91,4 +91,4 @@ else
   echo " cluster and has to be copied into output/flights/revisionsamples/ first."
 fi
 echo "=============================================================="
-echo "Panels are in $PANELS/. Assemble in Keynote; see reproduce/MANIFEST.md."
+echo "Panels are in $PANELS/. The final arrangement of each figure is done by hand."

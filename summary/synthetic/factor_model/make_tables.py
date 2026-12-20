@@ -174,7 +174,7 @@ def load(subdir):
               f"using the packed {subdir}.csv instead", file=sys.stderr)
     # Packed form. A sweep is 8000 one-row CSVs and the three design-B sweeps together are
     # 24,000 files, which is not a reasonable thing to put in a repository a reviewer has to
-    # clone. reproduce/pack_results.py concatenates each sweep into <subdir>.csv -- identical
+    # clone. summary/pack_results.py concatenates each sweep into <subdir>.csv -- identical
     # rows and columns, just one file -- and that is what is tracked. The exploded directory
     # still wins when it is present, so nothing changes on a machine that ran the sweep.
     packed = os.path.join(HERE, subdir + ".csv")
