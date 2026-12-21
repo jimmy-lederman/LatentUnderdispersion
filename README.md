@@ -174,7 +174,8 @@ Script by script:
 
 `runcovid.jl` carries the reported grid as its defaults, so a bare `chainSeed` needs no
 further configuration. The Appendix E.5 birds scripts need a local copy of the data,
-which is not distributed here — see [`analysis/birds/README.md`](analysis/birds/README.md).
+which is not distributed here — see
+[`data/birds/data_dictionary.txt`](data/birds/data_dictionary.txt).
 
 The SLURM harness that scheduled the published runs is not included. It holds queue
 settings, node constraints and workarounds specific to one cluster, and nothing in it is
