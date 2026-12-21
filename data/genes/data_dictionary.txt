@@ -2,13 +2,27 @@ Data Dictionary: RNA-Sequencing Gene Expression Data
 ====================================================
 
 Source: https://portal.gdc.cancer.gov/analysis_page?app=Downloads
+        Prostate Adenocarcinoma (PRAD) cohort of The Cancer Genome Atlas.
+
+Terms: Gene-level expression quantification is open-access GDC data. No
+       authentication, data use agreement or dbGaP authorisation is required.
+       Users agree not to attempt to identify individual research participants
+       (NIH Genomic Data Sharing Policy).
+
+Acknowledgement requested by the NCI:
+       "The results shown here are in whole or part based upon data generated
+        by the TCGA Research Network: https://www.cancer.gov/tcga."
 
 Files:
 ------
 
 1. cancer_small_final.csv
-   - Dimensions: 1000 rows (tissue samples) x 309 columns (genes)
-   - Columns: x1, x2, ..., x309 — each represents a different gene
+   - Dimensions: 1000 rows (genes) x 309 columns (tissue samples)
+   - ORIENTATION: the file is stored GENE-BY-SUBJECT. Appendix E.6 describes the
+     309 x 1000 subject-by-gene matrix, i.e. the transpose of this file. Per-gene
+     statistics are over ROWS; getting this backwards gives per-subject quantities.
+   - Columns: x1, x2, ..., x309 — each represents a different tissue sample
    - Values: integer RNA-sequencing read counts (gene expression levels)
+   - No TCGA barcodes, clinical fields or sample identifiers are included.
    - This is a curated subset of the full TCGA dataset, selected for
      modeling discrete count data with potential underdispersion
