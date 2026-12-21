@@ -3,40 +3,19 @@ Data Dictionary: COVID-19 Cumulative Case Counts
 
 Source: https://github.com/nytimes/covid-19-data
 
-Terms: The New York Times licenses this database for NON-COMMERCIAL use only,
-       co-extensive with CC BY-NC 4.0. Copying, distribution and derivative
-       works are permitted; credit to The New York Times is required in any
-       public display and in any publication derived from the data. Other uses
-       require permission (covid-data@nytimes.com).
-
-Required attribution:
-       "Data from The New York Times, based on reports from state and local
-        health agencies."
-
-Citation:
-       The New York Times. (2021). Coronavirus (Covid-19) Data in the United
-       States. Retrieved from https://github.com/nytimes/covid-19-data
+Data from The New York Times, based on reports from state and local health
+agencies.
 
 Files:
 ------
 
 1. usafull_final.csv
-   - Dimensions: 3105 data rows x 299 columns, holding a 3104 x 295 count matrix.
-
-   ROWS
-   - Row 1 is NOT a county. It is a day-of-week index for the columns
-     (values 1-7). Section 7.2 drops it.
+   - Dimensions: 3105 rows x 299 columns. Section 7.2 models rows 2:end,
+     columns 5:end, i.e. 3104 counties x 295 days.
+   - Row 1 is a day-of-week index (values 1-7), not a county.
    - Rows 2-3105: the 3104 US counties.
-
-   COLUMNS
-   - x1: row index
-   - x2: county FIPS code
-   - x3: county population
-   - x4: the t = 0 cumulative count that the autoregression conditions on
-   - x5-x299: the 295 modelled days, in succession
-
-   So the matrix Y modelled in Section 7.2 is rows 2:end, columns 5:end
-   = 3104 counties x 295 days.
-
-   - Values: integer cumulative COVID-19 case counts
-   - Though cumulative counts, the rows are not monotonically increasing due to reporting errors and other discrepancies.
+   - x1: row index.  x2: county FIPS.  x3: county population.
+   - x4: the t = 0 cumulative count the autoregression conditions on.
+   - x5-x299: the 295 modelled days, in succession.
+   - Values: integer cumulative COVID-19 case counts. Not monotonically
+     increasing, due to reporting errors and other discrepancies.
