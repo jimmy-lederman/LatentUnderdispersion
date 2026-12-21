@@ -3,9 +3,6 @@ Data Dictionary: COVID-19 Cumulative Case Counts
 
 Source: https://github.com/nytimes/covid-19-data
 
-Data from The New York Times, based on reports from state and local health
-agencies.
-
 Files:
 ------
 
