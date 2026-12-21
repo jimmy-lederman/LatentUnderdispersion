@@ -83,9 +83,8 @@ than the same two in sequence.
 | 6.3, D.1–D.2 | Factor model simulation study: 4 data-generating processes x 8 models x 250 seeds | `analysis/synthetic/factor_model/` |
 | D.3 | Cost of losing conjugacy under sparse priors | `analysis/synthetic/factor_model/sparse_priors/` |
 
-See [`analysis/synthetic/README.md`](analysis/synthetic/README.md). Section 6.2 runs
-locally. Section 6.3 is a SLURM campaign, but its per-cell results are tracked, so its
-tables regenerate without a cluster.
+Section 6.2 runs locally. Section 6.3 is a SLURM campaign, but its per-cell results are
+tracked, so its tables regenerate without a cluster.
 
 ## Data
 
