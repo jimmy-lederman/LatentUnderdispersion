@@ -58,6 +58,10 @@ step "Figure 7  [Section 6.3 information rate]" \
 step "Figure 8  [Section 6.3 factor loadings, seed 101]" \
   env CLIP=1.15 python3 "$FACTORFIGS/make_factorfig.py" 101
 
+# The same panel for the three DGPs Figure 8 leaves out, stacked one per row.
+step "Figure D.2  [Section 6.3 factor loadings, other three DGPs]" \
+  env CLIP=1.15 python3 "$FACTORFIGS/make_factorfig_appendix.py" 101
+
 step "Section 6.2 panels  [parameter recovery]" \
   bash -c "julia --project=$FIGENV summary/synthetic/recovery/figures/make_poisson_panels.jl &&
            julia --project=$FIGENV summary/synthetic/recovery/figures/make_negbin_panels.jl"

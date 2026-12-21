@@ -9,21 +9,8 @@ import sys
 
 import matplotlib as mpl
 import numpy as np
-import pandas as pd
 
-try:
-    from scipy.optimize import linear_sum_assignment
-    from statsmodels.multivariate.factor_rotation import rotate_factors
-except ImportError:
-    sys.exit("needs scipy (Hungarian matching) and statsmodels (varimax): "
-             "pip install scipy statsmodels")
-
-try:
-    import hdf5plugin  # noqa: F401  (registers the Blosc filter as a side effect)
-except ImportError:
-    sys.exit("needs hdf5plugin to read the Blosc-compressed .jld files: "
-             "pip install hdf5plugin")
-import h5py
+from factorfig_lib import load_panels
 
 mpl.use("Agg")
 import matplotlib.pyplot as plt
@@ -41,7 +28,6 @@ DRAFT_NAME = "factorsfig.pdf"
 
 DATADIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/stair_data")
 SAMPDIR = os.path.join(HERE, "../../../../output/synthetic/factor_model/stair_samples.nosync")
-DATAFILE, TRUTHFILE = f"{DATASET}_Y_{SEED}.csv", f"{DATASET}_U_NK_{SEED}.csv"
 
 PANELS = [("medpois", "MedPoisson", False),
           ("mednb", "MedNB", False),
@@ -54,111 +40,9 @@ DIV = "RdBu_r"   # shared diverging scale for all loading tiles, white at zero
 DATA_CMAP = LinearSegmentedColormap.from_list("wdata", ["white", "#C62828"])
 
 
-def readmat(fname):
-    return pd.read_csv(os.path.join(DATADIR, fname)).iloc[:, 1:].to_numpy(float)
-
-
-def _normcols(A):
-    """Column-centered, unit-norm copy, for correlations as a matrix product."""
-    B = A - A.mean(axis=0, keepdims=True)
-    n = np.linalg.norm(B, axis=0, keepdims=True)
-    return B / np.where(n == 0, 1.0, n)
-
-
-def best_perm(ref, cand):
-    """The permutation p of cand's columns maximizing sum_k |cor(ref_k, cand_p[k])|.
-
-    This is a linear assignment problem on the 3x3 correlation matrix, solved
-    exactly by scipy's Hungarian (Jonker-Volgenant) routine. Enumerating all
-    3! = 6 permutations gives the identical answer on every draw here; the
-    solver is used so the step has a name a reader can look up.
-    """
-    S = np.abs(_normcols(ref).T @ _normcols(cand))
-    return linear_sum_assignment(S, maximize=True)[1]
-
-
-def varimax(A):
-    """Kaiser's (1958) varimax rotation R for the loading matrix A: the
-    orthogonal R maximizing the variance of the squared loadings within each
-    column of A R -- i.e. the rotation that comes closest to giving each factor
-    a few large loadings and many near-zero ones.
-
-    statsmodels does the optimization (gradient projection). What it does not do
-    is Kaiser normalization, so we divide each row by its communality first, as
-    R's stats::varimax and every other standard implementation do by default.
-    That is not cosmetic here: without it the rotation these draws land on is a
-    different one, by up to 9 in units where a loading is ~1.
-
-    R is returned rather than the rotated matrix, because the caller applies it
-    to the UNnormalized A -- which is what undoes the normalization.
-    """
-    h = np.linalg.norm(A, axis=1, keepdims=True)
-    return rotate_factors(A / np.where(h == 0, 1.0, h), "varimax")[1]
-
-
-def aligned_mean(path, Utrue, rotate=False):
-    """Posterior mean loadings, aligned. rotate=True adds the per-draw varimax
-    step STAR-G needs (see ROTATION above); the non-negative fits pass False."""
-    with h5py.File(path, "r") as f:
-        U = f["U"][:]                       # (K, N, draws)
-        nch = int(f["nchains"][()])
-        ns = int(f["nsamples"][()])
-    K, N, G = U.shape
-    U = np.transpose(U, (2, 1, 0)).astype(float)      # -> (draws, N, K)
-
-    if rotate:
-        # phi is counter-rotated by R' in the same step, so mu = theta phi is
-        # unchanged; phi is not plotted, so only theta is carried forward here.
-        for g in range(G):
-            U[g] = U[g] @ varimax(U[g])
-
-    Ua = np.empty_like(U)
-    for ch in range(nch):
-        lo = ch * ns
-        ref = U[lo]
-        for s in range(ns):
-            g = lo + s
-            Ua[g] = U[g][:, best_perm(ref, U[g])]
-            if rotate:
-                for k in range(K):
-                    if np.dot(ref[:, k], Ua[g][:, k]) < 0:
-                        Ua[g][:, k] *= -1
-    ref1 = Ua[0]
-    for ch in range(1, nch):
-        lo, hi = ch * ns, (ch + 1) * ns
-        p = best_perm(ref1, Ua[lo:hi].mean(axis=0))
-        Ua[lo:hi] = Ua[lo:hi][:, :, p]
-        if rotate:
-            m = Ua[lo:hi].mean(axis=0)
-            for k in range(K):
-                if np.dot(ref1[:, k], m[:, k]) < 0:
-                    Ua[lo:hi, :, k] *= -1
-
-    Um = Ua.mean(axis=0)
-    Um = Um[:, best_perm(Utrue, Um)]
-    for k in range(K):                                # sign match (Gaussian only in practice)
-        if np.dot(Utrue[:, k], Um[:, k]) < 0:
-            Um[:, k] *= -1
-    return Um
-
-
 # ---------------------------------------------------------------- load
-Y = readmat(DATAFILE)
-raw = readmat(TRUTHFILE)
+Y, Utrue, loadings = load_panels(DATASET, SEED, DATADIR, SAMPDIR, PANELS)
 N = Y.shape[0]
-Utrue = raw if raw.shape[0] == N else raw.T
-
-loadings = {"truth": Utrue}
-for key, _, gaussian in PANELS:
-    path = os.path.join(SAMPDIR, f"{DATASET}_{key}_{SEED}_samples.jld")
-    if not os.path.exists(path):
-        sys.exit(f"missing {path} -- rsync the sample file for seed {SEED}")
-    A = aligned_mean(path, Utrue, rotate=gaussian)
-    if gaussian:
-        A = A / A.sum(axis=0, keepdims=True)
-    loadings[key] = A
-    print(f"aligned {key}" + ("  (per-draw varimax, columns rescaled to sum 1)"
-                              if gaussian else ""))
 
 mpl.rcParams["mathtext.fontset"] = "cm"
 
