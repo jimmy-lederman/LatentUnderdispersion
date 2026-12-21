@@ -1,113 +1,49 @@
 Data Dictionary: Finnish Bird Abundance Data
 =============================================
 
-THE COUNT AND COVARIATE FILES ARE NOT DISTRIBUTED IN THIS REPOSITORY.
-See "Obtaining the data" below. This file documents their contents so that the
-Appendix E.5 scripts in analysis/birds/ can be read and re-run against a local copy.
+NOT DISTRIBUTED HERE -- see "Getting the data".
 
-Source
+Source: Finnish national breeding bird monitoring programme (line transects).
+        Piirainen et al. (2023), Diversity and Distributions 29(5):654-665,
+        https://doi.org/10.1111/ddi.13687
+        Deposit: https://doi.org/10.5061/dryad.bzkh189br
+        The matrix used here came from Scherting, Ovaskainen & Dunson
+        (arXiv:2412.08793), https://github.com/braden-scherting/barcode
+
+Getting the data:
+  - birds2.rds in the barcode repo holds the same 2826 x 132 counts and
+    2826 x 21 covariates used here, without the five mammal columns.
+  - The Dryad deposit is open, with survey-site coordinates coarsened.
+  - Original data: Sirke Piirainen, sirke.piirainen@helsinki.fi, on request.
+
+Why not here: 63 species in the source data have location information classed
+as 'sensitive' under Scandinavian law, and we do not have permission to
+republish the counts. These files hold no coordinates and no dates, but column
+1 is a per-visit identifier from the original dataset.
+
+Files:
 ------
 
-The survey records come from the Finnish national breeding bird monitoring
-programme (line transect counts, begun 1978, carried out by volunteers). They are
-documented by:
-
-  Piirainen, S., Lehikoinen, A., Husby, M., Kalas, J. A., Lindstrom, A., &
-  Ovaskainen, O. (2023). Species distributions models may predict accurately
-  future distributions but poorly how distributions change: A critical
-  perspective on model validation. Diversity and Distributions, 29(5), 654-665.
-  https://doi.org/10.1111/ddi.13687
-
-and deposited as:
-
-  Piirainen, S., & Lehikoinen, A. (2023). Data from: Time series of bird
-  abundances, land cover and temperature from standardized breeding bird
-  monitoring schemes (line transects and point count routes) from Norway,
-  Sweden and Finland, for 1975-2016 [Dataset]. Dryad.
-  https://doi.org/10.5061/dryad.bzkh189br
-
-The specific site-by-species matrix analysed in Appendix E.5 was derived from the
-data accompanying:
-
-  Scherting, B., Ovaskainen, O., & Dunson, D. B. (2024). Joint species
-  distribution modeling of abundance data through latent variable barcodes.
-  arXiv:2412.08793.  Code and data: https://github.com/braden-scherting/barcode
-
-Obtaining the data
-------------------
-
-1. Public, CC0. The Dryad deposit above is released under CC0 1.0 and may be
-   reused without restriction. Its open file (observations_coarse.csv) has the
-   survey-site coordinates deliberately coarsened; see "Access restrictions".
-
-2. The matrix used here. birds2.rds in the Scherting et al. repository above
-   contains the 2826 x 132 bird count matrix and the 2826 x 21 covariate matrix
-   used in Appendix E.5, with identical column ordering and identical counts.
-   It does not contain the five mammal columns described below.
-
-3. The original, uncoarsened data. Available from the corresponding author of
-   Piirainen et al. (2023) on reasonable request:
-   Sirke Piirainen, Zoological Unit, Finnish Museum of Natural History,
-   University of Helsinki, sirke.piirainen@helsinki.fi
-
-Access restrictions
--------------------
-
-Quoting the Data Availability Statement of Piirainen et al. (2023):
-
-  "The original bird survey dataset includes 63 species whose occurrence and
-   location information are classified as 'sensitive' according to Scandinavian
-   laws and regulations and thus cannot be openly shared as such. Therefore, in
-   the openly shared dataset, the coordinates for the survey sites have been
-   made coarser."
-
-The files documented here carry no coordinates, no survey dates and no country
-field. They do carry a per-visit identifier from the source dataset (column 1,
-e.g. "JX.1024413"). Those identifiers do not resolve against the public Dryad
-release, whose Route field is a plain integer, but anyone holding the original
-dataset could join them back to exact survey locations.
-
-The files are not redistributed here, because permission to republish the counts
-has not been obtained from the data owners.
-
-Files
------
-
 1. birds_final_counts.csv
-   - Dimensions: 2826 rows (survey site visits) x 138 columns
-   - Column 1: per-visit identifier from the source dataset, e.g. "JX.1024413".
-     2826 distinct values, one per row. Shared with birds_final_covariates.csv,
-     which is how the two files align row for row.
-   - Columns 2-138: 137 taxa, by scientific name (e.g. "Anthus trivialis",
-     "Fringilla coelebs"), in the column order of birds2.rds
-   - Values: integer abundance counts observed at each site visit
+   - Dimensions: 2826 rows (site visits) x 138 columns
+   - Column 1: per-visit identifier, e.g. "JX.1024413"
+   - Columns 2-138: 137 taxa by scientific name, ordered as in birds2.rds
+   - Values: integer abundance counts
 
-   NOTE ON CONTENTS: 132 of the 137 columns are bird species. Five are mammals
-   recorded by the same line-transect scheme, and they are interleaved among the
-   bird columns rather than appended at the end:
-
-     column  81  Lepus timidus            (mountain hare)
-     column  83  Odocoileus virginianus   (white-tailed deer)
-     column 116  Lepus europaeus          (European hare)
-     column 117  Alces alces              (moose)
-     column 118  Capreolus capreolus      (roe deer)
-
-   (Column numbers are 1-based and include the row-index column.) All five carry
-   non-zero counts and are fit as part of the matrix in Appendix E.5.
+   Five of the 137 taxa are mammals, interleaved among the birds rather than
+   appended (1-based column numbers): 81 Lepus timidus, 83 Odocoileus
+   virginianus, 116 Lepus europaeus, 117 Alces alces, 118 Capreolus capreolus.
 
 2. birds_final_covariates.csv
-   - Dimensions: 2826 rows (survey site visits) x 22 columns
-   - Column 1: the same per-visit identifier as birds_final_counts.csv
-   - Columns 2-22: the 21 covariates, all standardized, in this order:
-       (Intercept), Mixed_Forest, Deciduous_Forest, Shrubs, Grasslands_Wetlands,
-       Acricultural_Land, Barren, Urban, Water_Bodies, Coastal, Stand_Age,
-       Pine_Volume, Spruce_Volume, Birch_Volume, Other_Deciduous_Volume,
-       VMI_PC1, duration, linelength, polyAprMay1, polyDecFeb1, polyJunJul1
-   - Full variable descriptions are given with the data source.
-   - ("Acricultural_Land" is spelled that way in the source data.)
+   - Dimensions: 2826 rows (site visits) x 22 columns
+   - Column 1: the same per-visit identifier
+   - Columns 2-22: 21 standardized covariates, in order:
+     (Intercept), Mixed_Forest, Deciduous_Forest, Shrubs, Grasslands_Wetlands,
+     Acricultural_Land, Barren, Urban, Water_Bodies, Coastal, Stand_Age,
+     Pine_Volume, Spruce_Volume, Birch_Volume, Other_Deciduous_Volume, VMI_PC1,
+     duration, linelength, polyAprMay1, polyDecFeb1, polyJunJul1
 
 3. birds_final_names.csv
    - Dimensions: 137 rows (taxa) x 2 columns
-   - Columns:
-     - index: integer index for each taxon, matching the column order above
-     - species: scientific name
+   - index: matches the column order above
+   - species: scientific name

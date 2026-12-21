@@ -5,9 +5,6 @@ Source: https://www.kaggle.com/datasets/akulbahl/covid19-airline-flight-delays-a
         Underlying records are US Bureau of Transportation Statistics
         "Reporting Carrier On-Time Performance" data.
 
-Terms: CC0 1.0 (public domain dedication). No restrictions on reuse or
-       redistribution; no attribution required.
-
 Files:
 ------
 
@@ -17,9 +14,9 @@ Files:
    - Columns:
      - AIR_TIME: actual air time of the flight (minutes)
      - DISTANCE: distance between origin and destination airports (miles)
-     - origin: origin airport, as an integer 1-99 indexing the ROWS of
-               airportdata.csv (1 = the first data row). NOT an IATA code.
-     - dest:   destination airport, same 1-99 row index into airportdata.csv
+     - origin: origin airport, an integer 1-99 indexing the rows of
+               airportdata.csv. Not an IATA code.
+     - dest: destination airport, same 1-99 row index
 
 2. airportdata.csv
    - Dimensions: 99 rows (airports) x 6 columns

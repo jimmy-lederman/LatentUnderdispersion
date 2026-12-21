@@ -51,12 +51,8 @@ FLIGHTSDIR_DEFAULT=output/flights/revisionsamples
 step "Section 7.1 / Table E.1  (flights_inforate, flights_compute)" \
   env FLIGHTSDIR="$PWD/$FLIGHTSDIR_DEFAULT" julia --project=. summary/flights/summarize_flights.jl
 
-# Only the last grid leaves its tables in draft/tables/, so the paper's grid
-# goes last. eps = 0.5 runs first for the robustness comparison in the output.
-for d in infogain infogain_eps0; do
-  step "Section 7.2 / Table E.2 + diagnostics CSV  (COVID, INFOGAINDIR=$d)" \
-    env INFOGAINDIR="$d" julia --project=. summary/covid/summarize_covid.jl
-done
+step "Section 7.2 / Table E.2 + diagnostics CSV  (COVID)" \
+  env INFOGAINDIR="infogain_eps0" julia --project=. summary/covid/summarize_covid.jl
 
 # Two programs on purpose: computing the diagnostics is an hour-long pass over
 # the 120-cell grid and ends in covid_diagnostics_k3.csv; formatting it is a
