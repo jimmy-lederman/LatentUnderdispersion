@@ -16,6 +16,7 @@
 !summary/**
 
 !README.md
+!LICENSE
 !.gitignore
 !Project.toml
 !Manifest.toml
@@ -99,6 +100,14 @@ summary/synthetic/factor_model/tables/
 summary/synthetic/factor_model/results_b.csv
 summary/synthetic/factor_model/results_b_diag.csv
 summary/synthetic/factor_model/results_b_cos.csv
+
+# The Finnish bird counts are not ours to redistribute. The survey records belong
+# to the national monitoring scheme; Piirainen et al. (2023) release a coarsened
+# version under CC0 in Dryad and hold the original back. data/birds/data_dictionary.txt
+# gives both routes. The local copies stay so the Appendix E.5 scripts still run here.
+data/birds/birds_final_counts.csv
+data/birds/birds_final_covariates.csv
+data/birds/birds_final_names.csv
 
 # Section 6.3 data generation. make_datasets_stair.R draws the design the paper
 # reports and ships; the CSVs it writes do not. make_datasets.R draws the
